@@ -1,0 +1,3 @@
+{
+  "withoutHeader": ["README.md", "docs/guide.md"]
+}

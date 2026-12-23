@@ -12,11 +12,14 @@ type HookToAdd = {
   readonly event: 'PostToolUse' | 'SessionStart'
   readonly matcher: string
   readonly name: string
+  /** Runs in the background: it has nothing to tell the agent, so the agent doesn't wait. */
+  readonly isAsync: boolean
 }
 
 const HOOKS_TO_ADD: readonly HookToAdd[] = [
-  { event: 'PostToolUse', matcher: 'Write|Edit', name: 'document-saved' },
-  { event: 'SessionStart', matcher: 'compact', name: 'after-compact' },
+  { event: 'PostToolUse', matcher: 'Write|Edit', name: 'document-saved', isAsync: false },
+  { event: 'PostToolUse', matcher: 'Read', name: 'document-read', isAsync: true },
+  { event: 'SessionStart', matcher: 'compact', name: 'after-compact', isAsync: false },
 ]
 
 export type SettingsChange = {
@@ -77,17 +80,28 @@ export function addHooks(settingsText: string | undefined, hookPrefix: string): 
     ({ event, name }) => !hasHook(readHookGroups(hooks, event), name),
   )
 
-  const addedGroups = missingHooks.map(({ event, matcher, name }) => {
+  const addedGroups = missingHooks.map(({ event, matcher, name, isAsync }) => {
     const command = `${hookPrefix} hook ${name}`
-    const hook = { type: 'command', command, timeout: HOOK_TIMEOUT_SECONDS }
+
+    const hook = {
+      type: 'command',
+      command,
+      timeout: HOOK_TIMEOUT_SECONDS,
+      ...(isAsync ? { async: true } : {}),
+    }
 
     return { event, command, group: { matcher, hooks: [hook] } }
   })
 
-  const addedEvents = addedGroups.map(({ event, group }): readonly [string, readonly unknown[]] => [
-    event,
-    [...readHookGroups(hooks, event), group],
-  ])
+  const addedEvents = [...new Set(addedGroups.map(({ event }) => event))].map(
+    (addedEvent): readonly [string, readonly unknown[]] => [
+      addedEvent,
+      [
+        ...readHookGroups(hooks, addedEvent),
+        ...addedGroups.filter(({ event }) => event === addedEvent).map(({ group }) => group),
+      ],
+    ],
+  )
 
   const newSettings = {
     ...settings,

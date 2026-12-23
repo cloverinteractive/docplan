@@ -4,7 +4,7 @@
 
 An agent that needs one paragraph often opens the whole file, and every line it reads takes tokens and room in its context. `docplan` gives it the paragraph: it indexes your project's markdown by section and answers a search with the exact lines to read.
 
-In the project it was built for, finding an answer took **71% fewer tokens** than opening the right file. It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
+In two real projects, finding an answer took **71% and 50% fewer tokens** than opening the right file. It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
 
 It runs on your machine: no account, no AI model to download, no npm dependencies, and nothing sent anywhere.
 
@@ -38,22 +38,34 @@ DESIGN.md:151-161  Design > Components > Contact dialog
 
 ## What to expect
 
-Measured with `docplan benchmark`, on 16 questions about the 14 documents of one website:
+Measured with `docplan benchmark` 0.2.0, against opening the right file and reading it whole:
 
-| Question                   | Reading the file  | With docplan     | Saved   |
-| -------------------------- | ----------------- | ---------------- | ------- |
-| "breakpoints"              | 3,324 tokens      | 279 tokens       | 92%     |
-| "how forms are sent"       | 2,032 tokens      | 802 tokens       | 61%     |
-| "form drafts localStorage" | 560 tokens        | 428 tokens       | 24%     |
-| **All 16 questions**       | **32,833 tokens** | **9,444 tokens** | **71%** |
+|                                     | A website | A web app and its API |
+| ----------------------------------- | --------- | --------------------- |
+| Documents                           | 14        | 58                    |
+| Questions                           | 16        | 24                    |
+| Tokens, reading the files           | 32,833    | 140,984               |
+| Tokens, with docplan                | 9,533     | 70,485                |
+| **Saved in total**                  | **71%**   | **50%**               |
+| Saved on the question in the middle | 68%       | 71%                   |
+| Right section first                 | 12 of 16  | 11 of 24              |
+| Right section in the first five     | 16 of 16  | 19 of 24              |
 
-The right section came first for 13 of the 16, and was in the first five for all of them.
+A miss costs the search and the whole file. In the web app, half of docplan's tokens come from a single miss, in its longest document.
+
+Some of the website's questions:
+
+| Question                   | Reading the file | With docplan | Saved |
+| -------------------------- | ---------------- | ------------ | ----- |
+| "breakpoints"              | 3,324 tokens     | 279 tokens   | 92%   |
+| "how forms are sent"       | 2,032 tokens     | 802 tokens   | 61%   |
+| "form drafts localStorage" | 560 tokens       | 428 tokens   | 24%   |
 
 - **The longer your documents, the more it saves.** With a few short files, you may not need it.
-- **The instructions it adds to `AGENTS.md` cost about 200 tokens a session.**
-- **These are estimates,** at four characters a token, from one project. They cover finding an answer in the docs, not a whole session with an agent. The comparison assumes that the agent would open the right file at the first try.
+- **The instructions it adds to `AGENTS.md` cost about 290 tokens a session.**
+- **These are estimates,** at four characters a token, from two projects. They cover finding an answer in the docs, not a whole session with an agent. The comparison assumes that the agent would open the right file at the first try.
 
-To measure your own project, write `docplan.questions.json` and run `docplan benchmark`:
+Your project will give other numbers. [`docplan usage`](#usage-in-real-work) shows them for real work. To test the search with questions of your own, write `docplan.questions.json` and run `docplan benchmark`:
 
 ```json
 [
@@ -64,6 +76,8 @@ To measure your own project, write `docplan.questions.json` and run `docplan ben
   }
 ]
 ```
+
+When a question misses, it shows what came first instead. Read it before you blame the search: the question may expect the wrong section.
 
 ## Install
 
@@ -90,7 +104,7 @@ Releases are also copied to [GitHub Packages](https://github.com/cloverinteracti
 
 - `docplan.config.json`, with the documents it finds
 - a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
-- two hooks in `.claude/settings.json`, next to the ones you have
+- three hooks in `.claude/settings.json`, next to the ones you have
 
 Run it again after an update: it only changes what is missing or out of date.
 
@@ -122,14 +136,33 @@ They work for any language. Fill in the lines marked TODO, and delete what doesn
 
 Any agent that can run a command. There is no server or protocol: the agent reads the instructions in `AGENTS.md`, runs `docplan` in its terminal and reads the text it prints.
 
-| Feature                                               | Any agent | Claude Code |
-| ----------------------------------------------------- | --------- | ----------- |
-| `search`, `list`, `check`, `plan`                     | Yes       | Yes         |
-| Instructions in `AGENTS.md`                           | Yes       | Yes         |
-| Told right after saving that a header needs attention | No        | Yes         |
-| Reminded of the rules after its context is compacted  | No        | Yes         |
+| Feature                                                      | Any agent | Claude Code |
+| ------------------------------------------------------------ | --------- | ----------- |
+| Every command in the [table below](#commands), except `hook` | Yes       | Yes         |
+| Instructions in `AGENTS.md`                                  | Yes       | Yes         |
+| Its searches are recorded, for each plan                     | Yes       | Yes         |
+| The documents it opens by itself are recorded                | No        | Yes         |
+| Told right after saving that a header needs attention        | No        | Yes         |
+| Reminded of the rules after its context is compacted         | No        | Yes         |
 
-The last two are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
+The last three are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
+
+## Commands
+
+| Command                             | What it does                                              | Options                                    |
+| ----------------------------------- | --------------------------------------------------------- | ------------------------------------------ |
+| [`init`](#install)                  | Shows what setting up docplan would change, or changes it | `--write`, `--starter`                     |
+| [`search "<words>"`](#search)       | Prints the sections that match best                       | `--limit`, `--path`, `--full`, `--rebuild` |
+| [`list`](#search)                   | Lists the documents with their status and summary         | `--path`                                   |
+| [`check`](#checks)                  | Checks the document headers and the rule files            |                                            |
+| [`plan new <title>`](#plans)        | Creates the next numbered plan                            | `--branch`                                 |
+| [`plan list`](#plans)               | Lists the open plans, and what each one waits for         |                                            |
+| [`plan archive`](#plans)            | Moves the merged plans to the `done` folder               | `--dry-run`                                |
+| [`benchmark`](#what-to-expect)      | Tests the search with your own questions                  |                                            |
+| [`usage`](#usage-in-real-work)      | Reports the searches and document reads of real work      | `--since`, `--sessions`, `--missed`        |
+| [`hook <name>`](#claude-code-hooks) | What Claude Code's hooks call. You don't run it yourself  |                                            |
+
+`docplan --help` explains each option.
 
 ## Search
 
@@ -139,7 +172,9 @@ docplan search "contact form" --limit 3 --full  # three, printed whole
 docplan list --path docs/plans/                 # every document, with its status and summary
 ```
 
-Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well.
+Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
+
+"contact dialog" also finds `ContactDialog`, and a task id such as `ABC-12` finds that task and no other.
 
 A document's header can add words that people search for but the text doesn't use:
 
@@ -151,9 +186,11 @@ keywords: modal, popup
 ---
 ```
 
+Add them when you write the document, and when a search misses and other words find the answer. For a pair of words that several documents need, use `synonyms` in the [settings](#settings). Don't take either from a plan: plans often stay out of git, and the settings don't.
+
 ## The index
 
-One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown is the source of truth: delete the index whenever you like, and the next search builds it again.
+One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown is the source of truth: delete the index whenever you like, and the next search builds it again. `docplan search "<words>" --rebuild` does the same without deleting it.
 
 ```mermaid
 erDiagram
@@ -170,6 +207,7 @@ erDiagram
     text heading "searched, counts most"
     text body "searched"
     text keywords "searched, from the header"
+    text code_names "searched, ContactDialog as Contact Dialog"
     text trail "Design > Layout > Breakpoints"
     int start_line
     int end_line
@@ -179,6 +217,42 @@ erDiagram
 - `documents` has one row per file, from its header. `docplan list` reads it.
 - `sections` has one row per heading, in a full-text table (FTS5). `docplan search` reads it, and `start_line` and `end_line` are the lines the agent opens.
 
+## Usage in real work
+
+`docplan benchmark` tests the search with your questions. `docplan usage` shows what agents did with it (an example, with invented numbers):
+
+```console
+$ docplan usage
+Plan             Searches  Doc reads (partial)  Tokens  Whole docs  Saved
+01-contact-form        12              15 (11)   9,400      31,000    70%
+No plan                 3                4 (1)   5,200       6,100    15%
+Total                  15              19 (12)  14,600      37,100    61%
+
+After a search: 9 read at the lines found, 3 read whole, 3 nothing read.
+Searches by the plan's status: 8 draft, 4 in-progress.
+Docs read again in the same session: 2.
+Reads of rule files: 6, again in the same session: 2, tokens: 8,300. Not in the table: they are read whole on purpose.
+```
+
+```sh
+docplan usage --since 2026-01-05  # only from this day on, in UTC
+docplan usage --sessions          # one line for each session instead of each plan
+docplan usage --missed            # also the searches that worked only with other words
+```
+
+- **"Saved" is an estimate:** the tokens that searches and reads took, against reading the same documents whole, once in each session. Nobody can know what the agent would have read without docplan.
+- **Your numbers are yours.** They depend on your documents, your agent and the work.
+- **It works with any agent, but not equally.** Searches always count. Documents that an agent opens by itself need a hook, which `init` adds for Claude Code. Without it, a plan has nothing to compare and shows `-`, unless the agent searches with `--full`.
+- **`--missed` finds words for `keywords`.** It quotes what was searched, so look at it before you share it.
+
+### What it records
+
+Each search, and each document that Claude Code reads, adds a line to `.docplan/usage.db`: when, in which session, for which plan and its status, what was searched and found, and how many tokens it took. The plan is the open one whose `branch` is checked out, or whose `task` is in the branch's name.
+
+It stays on your computer. Git doesn't see it, and docplan sends nothing anywhere. It holds the words that were searched and the paths of your documents, never their text. Delete the file to start over, or set `recordUsage` to `false` to stop it.
+
+Documents opened with a terminal command, such as `cat`, aren't recorded.
+
 ## Plans
 
 A plan is a markdown file that says what will be built, in which phases, and how to know that each one is done.
@@ -186,7 +260,8 @@ A plan is a markdown file that says what will be built, in which phases, and how
 ```sh
 docplan plan new "Contact form" --branch features/contact  # docs/plans/01-contact-form.md
 docplan plan list                                          # the open ones, and what each waits for
-docplan plan archive                                       # moves the merged ones to docs/plans/done/
+docplan plan archive --dry-run                             # says which merged ones would move
+docplan plan archive                                       # moves them to docs/plans/done/
 ```
 
 ```mermaid
@@ -207,15 +282,15 @@ You or the agent set the status in the plan's header. Archiving keeps finished p
 
 These header fields drive the rest:
 
-| Field        | Example            | What it does                                                                         |
-| ------------ | ------------------ | ------------------------------------------------------------------------------------ |
-| `status`     | `in-progress`      | `draft`, `ready`, `in-progress` or `built`                                           |
-| `depends_on` | `03, 05`           | The plan waits until these are archived                                              |
-| `pr`         | `23`               | Archived once a commit on a main branch ends in `(#23)`, or merges that pull request |
-| `branch`     | `features/contact` | Archived once a merge commit names the branch and the status is `built`              |
-| `task`       | `ABC-12`           | The same, with a task id in a commit's subject. Several are separated by commas      |
+| Field        | Example            | What it does                                                                                  |
+| ------------ | ------------------ | --------------------------------------------------------------------------------------------- |
+| `status`     | `in-progress`      | `draft`, `ready`, `in-progress` or `built`                                                    |
+| `depends_on` | `03, 05`           | The plan waits until these are archived                                                       |
+| `pr`         | `23`               | Archived once a commit on a main branch ends in `(#23)`, or merges that pull request          |
+| `branch`     | `features/contact` | Archived once a merge commit names the branch and the status is `built`                       |
+| `task`       | `ABC-12`           | The same, with a task id in a commit's subject or a merged branch's name. Several: use commas |
 
-A squash merge doesn't name its branch, so a plan merged that way needs its `pr`. With a `pr`, the status doesn't matter.
+A plan needs one of the last three. A squash merge doesn't name its branch, so a plan merged that way needs its `pr`. With a `pr`, the status doesn't matter.
 
 ## Checks
 
@@ -231,6 +306,7 @@ Run it before a commit or in CI.
 | Hook                          | When                             | What it does                                                                        |
 | ----------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
 | `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that it names a model that isn't in use |
+| `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                      |
 | `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again                                         |
 
 The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
@@ -239,18 +315,19 @@ The model is compared when Claude writes a whole document or changes its `model`
 
 Optional, in `docplan.config.json` at the root of the project:
 
-| Setting          | Default                                                              | What it is                                                       |
-| ---------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `files`          | `["README.md"]`                                                      | Single documents to index                                        |
-| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                                |
-| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched  |
-| `mainBranches`   | `["main", "master"]`                                                 | Where finished work is merged. One that doesn't exist is skipped |
-| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`      |
-| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                             |
-| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                       |
-| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                                |
-| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                    |
-| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                 |
+| Setting          | Default                                                              | What it is                                                        |
+| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `files`          | `["README.md"]`                                                      | Single documents to index                                         |
+| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                                 |
+| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched   |
+| `mainBranches`   | `["main", "master"]`                                                 | Where finished work is merged. One that doesn't exist is skipped  |
+| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`       |
+| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                              |
+| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                        |
+| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                                 |
+| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                     |
+| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                  |
+| `recordUsage`    | `true`                                                               | Whether [its use is recorded](#what-it-records), on your computer |
 
 ## Development
 

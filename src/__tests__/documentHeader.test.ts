@@ -36,9 +36,20 @@ describe('findHeaderProblems', () => {
     assert.deepEqual(problems, [
       'missing "title"',
       'missing "status"',
-      'missing "branch"',
+      'missing "branch" (or "task", or "pr")',
       'missing "suggested_model"',
     ])
+  })
+
+  it('accepts a task or a pull request instead of a branch', () => {
+    const otherFields = [...DOCUMENT_FIELDS, 'status: ready', 'suggested_model: claude-opus-5-6']
+
+    for (const field of ['task: ABC-12', 'pr: 23']) {
+      assert.deepEqual(
+        findProblems('docs/plans/01-forms.md', toDocument([...otherFields, field])),
+        [],
+      )
+    }
   })
 
   it('rejects an unknown status', () => {

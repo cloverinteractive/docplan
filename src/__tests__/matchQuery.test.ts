@@ -20,6 +20,18 @@ describe('toMatchQuery', () => {
       '"contact" OR "modal" OR "dialog"',
     )
   })
+
+  it('looks for a camel case name as written, and as its words', () => {
+    assert.equal(
+      toMatchQuery('ContactDialog focus', []),
+      '"contactdialog" OR "contact dialog" OR "focus"',
+    )
+  })
+
+  it('keeps a task id whole, and no other word with a dash', () => {
+    assert.equal(toMatchQuery('ABC-12 sign-in', []), '"abc-12" OR "sign"')
+    assert.equal(toMatchQuery('2026-12-23', []), '"2026" OR "12" OR "23"')
+  })
 })
 
 describe('findSynonyms', () => {

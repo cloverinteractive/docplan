@@ -72,6 +72,55 @@ describe('docplan search', () => {
     ])
   })
 
+  it("puts a plan's other sections, and its pull request's, after the docs", (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/plans/01-letters.md': '# Letter\nA letter.\n## Letter box\nA letter box.',
+      'docs/plans/01-letters.pr.md': '# Letter\nThe letter.',
+      'docs/plans/02-stamps.md': '# Letter stamps\nA letter needs one.',
+      'docs/post.md':
+        '# Post\nThe office opens every day from nine to five, and someone there takes your letter.',
+    })
+
+    const allPaths = readFoundPaths(runCommand(['search', 'letter'], root).output)
+    const planPaths = runCommand(['search', 'letter', '--path', 'docs/plans/'], root).output
+
+    // One section of each plan, the doc, and then the plan's other two.
+    assert.equal(allPaths.indexOf('docs/post.md'), 2)
+    assert.equal(allPaths.length, 5)
+    assert.equal(readFoundPaths(planPaths).length, 4)
+  })
+
+  it('finds a camel case name by its words, and the words by the name', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/parts.md': '# Parts\nUse `ContactDialog`.',
+      'docs/words.md': '# Words\nThe contact dialog closes itself.',
+      'docs/other.md': '# Other\nA dialog, and how to contact us.',
+    })
+
+    assert.ok(
+      readFoundPaths(runCommand(['search', 'contact dialog'], root).output).includes(
+        'docs/parts.md',
+      ),
+    )
+
+    assert.deepEqual(
+      readFoundPaths(runCommand(['search', 'ContactDialog'], root).output).toSorted(),
+      ['docs/parts.md', 'docs/words.md'],
+    )
+  })
+
+  it('finds a task id without the other tasks', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/one.md': '# One\nBuilt in ABC-12.',
+      'docs/two.md': '# Two\nBuilt in ABC-13.',
+    })
+
+    assert.deepEqual(readFoundPaths(runCommand(['search', 'ABC-12'], root).output), ['docs/one.md'])
+  })
+
   it('finds a document by its keywords, and a section by a synonym', (test) => {
     const root = createProject(test, PROJECT_FILES)
 
@@ -162,6 +211,47 @@ describe('docplan benchmark', () => {
 
     assert.match(output, /Found first: 1\/2/)
     assert.match(output, /Found in the top 5: 1\/2/)
+    assert.match(output, /^miss .* zebra\n +came first: nothing$/m)
+    assert.match(output, /^Saved on the question in the middle: -?\d+%/m)
+  })
+
+  it('shows what came first instead of the section it expected', (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'sending form', path: 'docs/home.md', heading: 'Home' },
+      ]),
+    })
+
+    assert.match(
+      runCommand(['benchmark'], root).output,
+      /came first: docs\/forms\.md {2}Forms > Sending$/m,
+    )
+  })
+
+  it('names every question whose document or section is gone, instead of missing them', (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'sending form', path: 'docs/forms.md', heading: 'Sending' },
+        { question: 'prices', path: 'docs/forms.md', heading: 'Prices' },
+        { question: 'stamps', path: 'docs/stamps.md', heading: 'Stamps' },
+      ]),
+    })
+
+    const { exitCode, errorOutput } = runCommand(['benchmark'], root)
+
+    assert.equal(exitCode, 1)
+
+    assert.equal(
+      errorOutput,
+      [
+        'docplan.questions.json is out of date:',
+        '- "prices": docs/forms.md has no section under "Prices"',
+        '- "stamps": docs/stamps.md doesn\'t exist',
+        '',
+      ].join('\n'),
+    )
   })
 
   it('says how to start when there are no questions', (test) => {

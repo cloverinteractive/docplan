@@ -1,12 +1,3 @@
----
-title: Rules and docs that agents follow
-summary: How to split rules, write documents and plan work so that coding agents load little and miss less
-agent: Claude Code
-agent_version: 2.1.356
-model: claude-opus-5-6
-updated: 2026-12-22
----
-
 # Rules and docs that agents follow
 
 What worked while rebuilding a website with coding agents, one plan at a time, together with common good practice. None
@@ -78,6 +69,8 @@ change it after reading only that folder.
 - **Make each section make sense alone.** The search returns it without its neighbors.
 - **Say each fact once.** A second copy goes out of date, and competes with the first in the results.
 - **Add `keywords`** for words that people use and the text doesn't, and `synonyms` for the ones that apply everywhere.
+- **Look at what missed.** `docplan usage --missed` lists the searches that worked only with other words. Those words are
+  good `keywords`.
 - **Describe how it is now.** Git has the history.
 - **Keep a section called "Why it is this way"** for choices that look like mistakes. Without it, an agent will
   helpfully undo them.
@@ -126,4 +119,5 @@ Split our AGENTS.md (or CLAUDE.md) into a short core and task files.
 ```
 
 Then write a few questions in `docplan.questions.json` and run `docplan benchmark`. It shows whether the answers are
-found, and which headings need better words.
+found, and which headings need better words. After a few tasks, run `docplan usage` to see whether your agents search
+first, and how often they still open whole documents.

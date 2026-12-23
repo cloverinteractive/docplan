@@ -9,13 +9,14 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { estimateTokens } from './estimateTokens.js'
 import { DEFAULT_LIMIT, findSections } from './findSections.js'
 import { toMatchQuery } from './matchQuery.js'
 import { readJsonFile } from './project.js'
 import type { Project } from './project.js'
 import { toHitText } from './resultText.js'
+import { splitMarkdown } from './sections.js'
 
-const CHARACTERS_PER_TOKEN = 4
 const MISS_RANK = 0
 const RANK_WIDTH = 5
 const TOKENS_WIDTH = 14
@@ -31,6 +32,7 @@ type Question = {
 type Measurement = {
   readonly question: string
   readonly rank: number
+  readonly firstHit: string
   readonly searchTokens: number
   readonly wholeTokens: number
 }
@@ -64,15 +66,32 @@ function readQuestions({ root, settings }: Project): readonly Question[] {
   return questions
 }
 
-function estimateTokens(text: string): number {
-  return Math.ceil(text.length / CHARACTERS_PER_TOKEN)
+/** Why a question can't be answered any more. Undefined when it can. */
+function findQuestionProblem(root: string, { path, heading }: Question): string | undefined {
+  if (!existsSync(join(root, path))) {
+    return `${path} doesn't exist`
+  }
+
+  const sections = splitMarkdown(readFileSync(join(root, path), 'utf8'), path)
+
+  return sections.some(({ trail }) => trail.includes(heading))
+    ? undefined
+    : `${path} has no section under "${heading}"`
+}
+
+/** Without this, a document that changed would look like a search that misses. */
+function checkQuestions({ root, settings }: Project, questions: readonly Question[]): void {
+  const problems = questions
+    .map((question) => ({ question, problem: findQuestionProblem(root, question) }))
+    .filter(({ problem }) => problem !== undefined)
+    .map(({ question, problem }) => `- "${question.question}": ${problem ?? ''}`)
+
+  if (problems.length > 0) {
+    throw new Error(`${settings.questionsFile} is out of date:\n${problems.join('\n')}`)
+  }
 }
 
 function measureQuestion(project: Project, { question, path, heading }: Question): Measurement {
-  if (!existsSync(join(project.root, path))) {
-    throw new Error(`${project.settings.questionsFile}: ${path} doesn't exist.`)
-  }
-
   const matchQuery = toMatchQuery(question, project.settings.synonyms)
   const hits = findSections(project, { matchQuery, limit: DEFAULT_LIMIT, pathPrefix: '' })
   const rank = hits.findIndex((hit) => hit.path === path && hit.trail.includes(heading)) + 1
@@ -89,24 +108,52 @@ function measureQuestion(project: Project, { question, path, heading }: Question
   return {
     question,
     rank,
+    firstHit: hits[0] === undefined ? 'nothing' : `${hits[0].path}  ${hits[0].trail}`.trimEnd(),
     searchTokens: estimateTokens(searchOutput) + estimateTokens(readText),
     wholeTokens: estimateTokens(wholeFile),
   }
 }
 
-function toMeasurementText({ question, rank, searchTokens, wholeTokens }: Measurement): string {
-  const rankText = rank === MISS_RANK ? 'miss' : `#${rank}`
-  const tokensText = `${searchTokens} vs ${wholeTokens}`
+function toSavedPercent(searchTokens: number, wholeTokens: number): number {
+  return Math.round((1 - searchTokens / wholeTokens) * 100)
+}
 
-  return `${rankText.padEnd(RANK_WIDTH)} ${tokensText.padEnd(TOKENS_WIDTH)} ${question}`
+/** The value in the middle, which one very large document can't move. */
+function toMedian(values: readonly number[]): number {
+  const sortedValues = values.toSorted((first, second) => first - second)
+  const middle = (sortedValues.length - 1) / 2
+  const lowerValue = sortedValues[Math.floor(middle)] ?? 0
+  const upperValue = sortedValues[Math.ceil(middle)] ?? 0
+
+  return Math.round((lowerValue + upperValue) / 2)
+}
+
+/** On a miss, also what came first: it can be a better answer than the one the question expects. */
+function toMeasurementText(measurement: Measurement): string {
+  const { question, rank, firstHit, searchTokens, wholeTokens } = measurement
+  const isMiss = rank === MISS_RANK
+  const rankText = isMiss ? 'miss' : `#${rank}`
+  const tokensText = `${searchTokens} vs ${wholeTokens}`
+  const line = `${rankText.padEnd(RANK_WIDTH)} ${tokensText.padEnd(TOKENS_WIDTH)} ${question}`
+
+  return isMiss ? `${line}\n${' '.repeat(RANK_WIDTH)} came first: ${firstHit}` : line
 }
 
 /** Runs every question against an index that is already up to date. */
 export function runBenchmark(project: Project): string {
-  const results = readQuestions(project).map((question) => measureQuestion(project, question))
+  const questions = readQuestions(project)
+
+  checkQuestions(project, questions)
+
+  const results = questions.map((question) => measureQuestion(project, question))
   const searchTokens = results.reduce((total, result) => total + result.searchTokens, 0)
   const wholeTokens = results.reduce((total, result) => total + result.wholeTokens, 0)
-  const savedPercent = Math.round((1 - searchTokens / wholeTokens) * 100)
+  const savedPercent = toSavedPercent(searchTokens, wholeTokens)
+
+  const medianPercent = toMedian(
+    results.map((result) => toSavedPercent(result.searchTokens, result.wholeTokens)),
+  )
+
   const firstCount = results.filter((result) => result.rank === 1).length
   const foundCount = results.filter((result) => result.rank !== MISS_RANK).length
 
@@ -117,6 +164,7 @@ export function runBenchmark(project: Project): string {
     `Found first: ${firstCount}/${results.length}`,
     `Found in the top ${DEFAULT_LIMIT}: ${foundCount}/${results.length}`,
     `Tokens with search: ${searchTokens}, reading the files whole: ${wholeTokens} (saved ${savedPercent}%)`,
+    `Saved on the question in the middle: ${medianPercent}%. A large document weighs more in the total.`,
     '',
   ].join('\n')
 }

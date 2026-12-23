@@ -10,10 +10,10 @@ import { readOpenPlans } from './plans.js'
 import type { Plan } from './plans.js'
 import type { Project } from './project.js'
 import { MARKDOWN_EXTENSION, toDoneFolder } from './sources.js'
+import { hasTaskId } from './taskIds.js'
 
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 const BUILT_STATUS = 'built'
-const PATTERN_CHARACTERS = /[\\^$.*+?()[\]{}|]/g
 
 export type MergeState = 'open' | 'merged' | 'merged-but-not-built'
 
@@ -47,15 +47,7 @@ function hasMergedBranch(branch: string, subjects: readonly string[]): boolean {
 
 function hasMergedTasks(tasks: readonly string[], subjects: readonly string[]): boolean {
   return (
-    tasks.length > 0 &&
-    tasks.every((task) => {
-      const taskText = task.replaceAll(PATTERN_CHARACTERS, '\\$&')
-
-      // Not \b, which would find ABC-1 in ABC-1-2.
-      const taskPattern = new RegExp(`(?<![\\w-])${taskText}(?![\\w-])`, 'i')
-
-      return subjects.some((subject) => taskPattern.test(subject))
-    })
+    tasks.length > 0 && tasks.every((task) => subjects.some((subject) => hasTaskId(subject, task)))
   )
 }
 

@@ -83,6 +83,14 @@ describe('readMergeState', () => {
     const subjects = ['ABC-12: add the forms']
 
     assert.equal(readMergeState({ ...PLAN, tasks: ['abc-12'] }, subjects), 'merged')
+
+    assert.equal(
+      readMergeState({ ...PLAN, tasks: ['ABC-12'] }, [
+        'Merge pull request #2 from shop/abc-12-contact-form',
+      ]),
+      'merged',
+    )
+
     assert.equal(readMergeState({ ...PLAN, tasks: ['ABC-1'] }, subjects), 'open')
     assert.equal(readMergeState({ ...PLAN, tasks: ['ABC-12', 'ABC-13'] }, subjects), 'open')
   })
