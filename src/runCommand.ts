@@ -1,6 +1,8 @@
 import { parseArgs } from 'node:util'
 import { runBenchmark } from './benchmark.js'
+import { findProjectProblems } from './checkProject.js'
 import { DEFAULT_LIMIT, findDocuments, findSections } from './findSections.js'
+import { runHook } from './hooks.js'
 import { toMatchQuery } from './matchQuery.js'
 import { readPackageVersion } from './packageVersion.js'
 import { openProject } from './project.js'
@@ -13,10 +15,15 @@ export type CommandResult = {
   readonly errorOutput: string
 }
 
-type CommandInput = {
-  readonly commandArguments: readonly string[]
+export type CommandSurroundings = {
   /** Where the command runs: the project is looked up from here. */
   readonly folder: string
+  /** What was piped in. Read only by the hooks, since reading waits for it to end. */
+  readonly readInput: () => string
+}
+
+type CommandInput = CommandSurroundings & {
+  readonly commandArguments: readonly string[]
 }
 
 export const HELP_TEXT = `Usage: docplan <command> [options]
@@ -31,7 +38,9 @@ Commands:
       --rebuild       Build the index again first
   list              List the documents with their status and summary
       --path <start>  Only documents whose path starts with this
+  check             Check the document headers and the rule files
   benchmark         Measure the search against the project's own questions
+  hook <name>       What Claude Code's hooks call: document-saved, after-compact
 
 Options:
   -h, --help     Show this help
@@ -106,17 +115,43 @@ function runBenchmarkCommand({ commandArguments, folder }: CommandInput): string
   return runBenchmark(project)
 }
 
+function runCheck({ commandArguments, folder }: CommandInput): string {
+  parseArgs({ args: [...commandArguments], options: {} })
+
+  const problems = findProjectProblems(openProject(folder))
+
+  if (problems.length > 0) {
+    const problemList = problems.map((problem) => `- ${problem}`).join('\n')
+
+    throw new Error(`Rule files and docs need attention:\n${problemList}`)
+  }
+
+  return 'Rule files and docs are in order.\n'
+}
+
+function runHookCommand({ commandArguments, folder, readInput }: CommandInput): string {
+  const { positionals } = parseArgs({
+    args: [...commandArguments],
+    allowPositionals: true,
+    options: {},
+  })
+
+  return runHook(positionals.join(' '), readInput(), folder)
+}
+
 const COMMANDS = new Map([
   ['search', runSearch],
   ['list', runList],
+  ['check', runCheck],
   ['benchmark', runBenchmarkCommand],
+  ['hook', runHookCommand],
 ])
 
 function hasOption(commandArguments: readonly string[], names: readonly string[]): boolean {
   return commandArguments.some((argument) => names.includes(argument))
 }
 
-function readOutput(allArguments: readonly string[], folder: string): string {
+function readOutput(allArguments: readonly string[], surroundings: CommandSurroundings): string {
   const [commandName, ...commandArguments] = allArguments
 
   if (commandName === undefined || hasOption(allArguments, ['--help', '-h'])) {
@@ -135,13 +170,19 @@ function readOutput(allArguments: readonly string[], folder: string): string {
     throw new Error(`Unknown ${kind}: ${commandName}. Run docplan --help to see the usage.`)
   }
 
-  return command({ commandArguments, folder })
+  return command({ commandArguments, ...surroundings })
 }
 
 /** Runs one docplan command. Prints nothing: the caller writes the result. */
-export function runCommand(allArguments: readonly string[], folder: string): CommandResult {
+export function runCommand(
+  allArguments: readonly string[],
+  folder: string,
+  readInput: () => string = () => '',
+): CommandResult {
   try {
-    return { exitCode: 0, output: readOutput(allArguments, folder), errorOutput: '' }
+    const output = readOutput(allArguments, { folder, readInput })
+
+    return { exitCode: 0, output, errorOutput: '' }
   } catch (error) {
     // A person or an agent reads this: say what to do, without a stack trace.
     const message = error instanceof Error ? error.message : String(error)

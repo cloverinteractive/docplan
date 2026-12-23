@@ -2,7 +2,7 @@
 
 Keeps a project's markdown useful to coding agents: find the right section instead of loading whole files, record who wrote each document and with which model, and take a plan from draft to archive.
 
-**In development.** It isn't on npm yet. The search works; the checks of headers and the plans come next.
+**In development.** It isn't on npm yet. The search and the checks work; the commands for plans come next.
 
 ## Search
 
@@ -26,17 +26,39 @@ keywords: modal, popup
 ---
 ```
 
+## Checks
+
+`docplan check` fails, with one line per problem, when:
+
+- a document's header is missing a field, or a plan has an unknown status
+- `AGENTS.md` is too long, doesn't link to one of the rule files in `agents/`, or links to one that doesn't exist
+
+Run it before a commit or in CI.
+
+## Claude Code hooks
+
+| Hook                          | When                             | What it does                                                                        |
+| ----------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
+| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that it names a model that isn't in use |
+| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again                                         |
+
+The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
+
 ## Settings
 
 Optional, in `docplan.config.json` at the root of the project:
 
-| Setting         | Default                  | What it is                                                      |
-| --------------- | ------------------------ | --------------------------------------------------------------- |
-| `files`         | `["README.md"]`          | Single documents to index                                       |
-| `folders`       | `["docs", "agents"]`     | Folders whose markdown is indexed                               |
-| `plansFolder`   | `docs/plans`             | Plans rank below the docs, and its `done` folder isn't searched |
-| `synonyms`      | `[]`                     | Words searched together, such as `[["slider", "carousel"]]`     |
-| `questionsFile` | `docplan.questions.json` | The questions of `docplan benchmark`                            |
+| Setting          | Default                                                              | What it is                                                      |
+| ---------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `files`          | `["README.md"]`                                                      | Single documents to index                                       |
+| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                               |
+| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched |
+| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`     |
+| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                            |
+| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                      |
+| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                               |
+| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                   |
+| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                |
 
 ## Development
 

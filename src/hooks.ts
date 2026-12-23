@@ -1,0 +1,113 @@
+// What Claude Code's hooks call. Each one takes the hook's input and returns what to print, or an empty
+// string when there is nothing to say.
+
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
+import { findHeaderProblems, findModelProblems } from './documentHeader.js'
+import { isRecord, openProject } from './project.js'
+import type { Project } from './project.js'
+import { findSources } from './sources.js'
+
+const WHOLE_FILE_TOOL = 'Write'
+const MODEL_LINE_PATTERN = /^model:/m
+
+export type HookInput = {
+  /** The JSON Claude Code sends, already parsed. Its format isn't ours, so nothing is assumed. */
+  readonly data: unknown
+  /** Where the hook runs. */
+  readonly folder: string
+}
+
+/**
+ * Whether the agent just said who wrote the document: it wrote the whole file, or it changed the model
+ * line. A small edit doesn't make it the author.
+ */
+function isAuthoring(toolName: unknown, newText: unknown): boolean {
+  const hasNewModel = typeof newText === 'string' && MODEL_LINE_PATTERN.test(newText)
+
+  return toolName === WHOLE_FILE_TOOL || hasNewModel
+}
+
+/** After Claude saves a document, tells it what its header is missing or gets wrong. */
+export function toDocumentSavedAnswer({ data }: HookInput): string {
+  const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
+  const filePath = toolInput.file_path
+
+  if (!isRecord(data) || typeof filePath !== 'string' || !existsSync(filePath)) {
+    return ''
+  }
+
+  const project = openProject(dirname(filePath))
+  const path = relative(project.root, filePath).split(sep).join('/')
+
+  if (!findSources(project).includes(path) || project.settings.withoutHeader.includes(path)) {
+    return ''
+  }
+
+  const text = readFileSync(filePath, 'utf8')
+
+  // Claude Code sends the model since 2.1.345. With an older version it is only checked to be there.
+  const modelProblems =
+    typeof data.model === 'string' && isAuthoring(data.tool_name, toolInput.new_string)
+      ? findModelProblems(text, data.model)
+      : []
+
+  const problems = [...findHeaderProblems(project.settings, path, text), ...modelProblems]
+
+  if (problems.length === 0) {
+    return ''
+  }
+
+  const reason = `The header of ${path} needs attention: ${problems.join('; ')}. Use the agent, version and model of this session.`
+
+  return `${JSON.stringify({ decision: 'block', reason })}\n`
+}
+
+function toRulesReminder({ root, settings }: Project): readonly string[] {
+  const presentRules = settings.rules.filter(({ core }) => existsSync(join(root, core)))
+
+  if (presentRules.length === 0) {
+    return []
+  }
+
+  const folders = presentRules.map(({ folder }) => `${folder}/`).join(', ')
+  const cores = presentRules.map(({ core }) => core).join(', ')
+
+  return [
+    'Rule files read earlier survive only as a summary.',
+    `Before writing more code, read again, in full, the files in ${folders} that the current task needs: ${cores} says which.`,
+  ]
+}
+
+/** After a compaction, reminds Claude to read its rule files again. */
+export function toAfterCompactAnswer({ folder }: HookInput): string {
+  const additionalContext = [
+    'The conversation was just compacted.',
+    ...toRulesReminder(openProject(folder)),
+    'Find details in the docs with `npx docplan search "<words>"` instead of reading whole files again.',
+  ].join(' ')
+
+  return `${JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext },
+  })}\n`
+}
+
+const HOOKS = new Map([
+  ['document-saved', toDocumentSavedAnswer],
+  ['after-compact', toAfterCompactAnswer],
+])
+
+export function runHook(hookName: string, inputText: string, folder: string): string {
+  const toAnswer = HOOKS.get(hookName)
+
+  if (toAnswer === undefined) {
+    throw new Error(`Unknown hook: ${hookName}. The hooks are ${[...HOOKS.keys()].join(' and ')}.`)
+  }
+
+  try {
+    return toAnswer({ data: JSON.parse(inputText || '{}'), folder })
+  } catch {
+    // A hook must never get in the way of the agent's work: any problem here says nothing.
+    return ''
+  }
+}

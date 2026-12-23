@@ -7,6 +7,13 @@ export const SETTINGS_FILE = 'docplan.config.json'
 
 const ROOT_MARKERS = [SETTINGS_FILE, '.git']
 
+/** A short file of rules that every session loads, and the folder with the detailed ones it links to. */
+export type RuleSet = {
+  readonly core: string
+  readonly folder: string
+  readonly maxLines: number
+}
+
 export type Settings = {
   /** Single documents to index, relative to the root. */
   readonly files: readonly string[]
@@ -17,6 +24,13 @@ export type Settings = {
   readonly synonyms: readonly (readonly string[])[]
   /** The file with the questions of `docplan benchmark`. */
   readonly questionsFile: string
+  /** The header fields every document must have. */
+  readonly documentFields: readonly string[]
+  /** The ones an open plan must have as well. */
+  readonly planFields: readonly string[]
+  /** Documents that need no header. */
+  readonly withoutHeader: readonly string[]
+  readonly rules: readonly RuleSet[]
 }
 
 export type Project = {
@@ -30,12 +44,17 @@ export const DEFAULT_SETTINGS: Settings = {
   plansFolder: 'docs/plans',
   synonyms: [],
   questionsFile: 'docplan.questions.json',
+  documentFields: ['title', 'summary', 'agent', 'agent_version', 'model', 'updated'],
+  planFields: ['status', 'branch', 'suggested_model'],
+  // Read by people first, on GitHub, where a header shows as a table above the title.
+  withoutHeader: ['README.md'],
+  rules: [{ core: 'AGENTS.md', folder: 'agents', maxLines: 200 }],
 }
 
 // Lets an editor find a schema; docplan itself doesn't read it.
 const IGNORED_SETTINGS = ['$schema']
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -45,6 +64,19 @@ function isTextList(value: unknown): value is readonly string[] {
 
 function isListOfTextLists(value: unknown): value is readonly (readonly string[])[] {
   return Array.isArray(value) && value.every((item) => isTextList(item))
+}
+
+function isRuleSet(value: unknown): value is RuleSet {
+  return (
+    isRecord(value) &&
+    typeof value.core === 'string' &&
+    typeof value.folder === 'string' &&
+    typeof value.maxLines === 'number'
+  )
+}
+
+function isRuleSetList(value: unknown): value is readonly RuleSet[] {
+  return Array.isArray(value) && value.every((item) => isRuleSet(item))
 }
 
 /** Forward slashes, with no "./" at the start or "/" at the end, so paths compare as text. */
@@ -59,14 +91,39 @@ function toSettingError(name: string, expected: string): Error {
   return new Error(`${SETTINGS_FILE}: "${name}" must be ${expected}.`)
 }
 
-function readPathList(values: Readonly<Record<string, unknown>>, name: 'files' | 'folders') {
+function readTextList(
+  values: Readonly<Record<string, unknown>>,
+  name: 'files' | 'folders' | 'withoutHeader' | 'documentFields' | 'planFields',
+  expected: string,
+) {
   const value = values[name] ?? DEFAULT_SETTINGS[name]
 
   if (!isTextList(value)) {
-    throw toSettingError(name, 'a list of paths')
+    throw toSettingError(name, expected)
   }
 
-  return value.map((path) => toCleanPath(path))
+  return value
+}
+
+function readPathList(
+  values: Readonly<Record<string, unknown>>,
+  name: 'files' | 'folders' | 'withoutHeader',
+) {
+  return readTextList(values, name, 'a list of paths').map((path) => toCleanPath(path))
+}
+
+function readRules(values: Readonly<Record<string, unknown>>): readonly RuleSet[] {
+  const rules = values.rules ?? DEFAULT_SETTINGS.rules
+
+  if (!isRuleSetList(rules)) {
+    throw toSettingError('rules', 'a list of { "core", "folder", "maxLines" }')
+  }
+
+  return rules.map(({ core, folder, maxLines }) => ({
+    core: toCleanPath(core),
+    folder: toCleanPath(folder),
+    maxLines,
+  }))
 }
 
 function readPath(
@@ -107,6 +164,10 @@ export function toSettings(values: unknown): Settings {
     plansFolder: readPath(values, 'plansFolder'),
     synonyms: synonyms.map((group) => group.map((word) => word.toLowerCase())),
     questionsFile: readPath(values, 'questionsFile'),
+    documentFields: readTextList(values, 'documentFields', 'a list of field names'),
+    planFields: readTextList(values, 'planFields', 'a list of field names'),
+    withoutHeader: readPathList(values, 'withoutHeader'),
+    rules: readRules(values),
   }
 }
 

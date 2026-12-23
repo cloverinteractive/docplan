@@ -10,7 +10,12 @@ export function toDoneFolder(plansFolder: string): string {
   return `${plansFolder}/done`
 }
 
-function findMarkdownIn(root: string, folder: string, skippedFolder: string): readonly string[] {
+/** The markdown files in a folder and its subfolders, relative to the project root. */
+export function findMarkdownIn(
+  root: string,
+  folder: string,
+  skippedFolder?: string,
+): readonly string[] {
   if (folder === skippedFolder || !existsSync(join(root, folder))) {
     return []
   }
