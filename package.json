@@ -1,0 +1,47 @@
+{
+  "name": "docplan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Keeps a project's markdown useful to coding agents: section search, document headers and plans.",
+  "keywords": [
+    "agents",
+    "claude-code",
+    "cli",
+    "documentation",
+    "markdown",
+    "plans"
+  ],
+  "license": "MIT",
+  "author": "Enrique Vidal",
+  "type": "module",
+  "bin": {
+    "docplan": "dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "clean": "node -e \"for (const folder of ['dist', '.test-build']) fs.rmSync(folder, { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run clean && tsc -p tsconfig.test.json && node --test \".test-build/**/*.test.js\"",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

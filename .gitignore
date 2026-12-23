@@ -1,0 +1,15 @@
+node_modules
+dist
+.test-build
+*.tgz
+*.log
+.DS_Store
+
+# Working plans: local only, never checked in
+docs/plans/
+
+# Section index built from the markdown; rebuilt on demand
+.context/
+
+# Claude Code: personal settings
+.claude/settings.local.json
