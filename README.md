@@ -4,7 +4,7 @@
 
 An agent that needs one paragraph often opens the whole file, and every line it reads takes tokens and room in its context. `docplan` gives it the paragraph: it indexes your project's markdown by section and answers a search with the exact lines to read.
 
-In the project it was built for, finding an answer took **71% fewer tokens** than opening the right file. It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
+In two real projects, finding an answer took **71% and 50% fewer tokens** than opening the right file. It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
 
 It runs on your machine: no account, no AI model to download, no npm dependencies, and nothing sent anywhere.
 
@@ -38,22 +38,34 @@ DESIGN.md:151-161  Design > Components > Contact dialog
 
 ## What to expect
 
-Measured with `docplan benchmark`, on 16 questions about the 14 documents of one website:
+Measured with `docplan benchmark` 0.2.0, against opening the right file and reading it whole:
 
-| Question                   | Reading the file  | With docplan     | Saved   |
-| -------------------------- | ----------------- | ---------------- | ------- |
-| "breakpoints"              | 3,324 tokens      | 279 tokens       | 92%     |
-| "how forms are sent"       | 2,032 tokens      | 802 tokens       | 61%     |
-| "form drafts localStorage" | 560 tokens        | 428 tokens       | 24%     |
-| **All 16 questions**       | **32,833 tokens** | **9,444 tokens** | **71%** |
+|                                     | A website | A web app and its API |
+| ----------------------------------- | --------- | --------------------- |
+| Documents                           | 14        | 58                    |
+| Questions                           | 16        | 24                    |
+| Tokens, reading the files           | 32,833    | 140,984               |
+| Tokens, with docplan                | 9,533     | 70,485                |
+| **Saved in total**                  | **71%**   | **50%**               |
+| Saved on the question in the middle | 68%       | 71%                   |
+| Right section first                 | 12 of 16  | 11 of 24              |
+| Right section in the first five     | 16 of 16  | 19 of 24              |
 
-The right section came first for 13 of the 16, and was in the first five for all of them.
+A miss costs the search and the whole file. In the web app, half of docplan's tokens come from a single miss, in its longest document.
+
+Some of the website's questions:
+
+| Question                   | Reading the file | With docplan | Saved |
+| -------------------------- | ---------------- | ------------ | ----- |
+| "breakpoints"              | 3,324 tokens     | 279 tokens   | 92%   |
+| "how forms are sent"       | 2,032 tokens     | 802 tokens   | 61%   |
+| "form drafts localStorage" | 560 tokens       | 428 tokens   | 24%   |
 
 - **The longer your documents, the more it saves.** With a few short files, you may not need it.
-- **The instructions it adds to `AGENTS.md` cost about 200 tokens a session.**
-- **These are estimates,** at four characters a token, from one project. They cover finding an answer in the docs, not a whole session with an agent. The comparison assumes that the agent would open the right file at the first try.
+- **The instructions it adds to `AGENTS.md` cost about 290 tokens a session.**
+- **These are estimates,** at four characters a token, from two projects. They cover finding an answer in the docs, not a whole session with an agent. The comparison assumes that the agent would open the right file at the first try.
 
-To measure your own project, write `docplan.questions.json` and run `docplan benchmark`:
+Your project will give other numbers. [`docplan usage`](#usage-in-real-work) shows them for real work. To test the search with questions of your own, write `docplan.questions.json` and run `docplan benchmark`:
 
 ```json
 [
@@ -124,16 +136,33 @@ They work for any language. Fill in the lines marked TODO, and delete what doesn
 
 Any agent that can run a command. There is no server or protocol: the agent reads the instructions in `AGENTS.md`, runs `docplan` in its terminal and reads the text it prints.
 
-| Feature                                               | Any agent | Claude Code |
-| ----------------------------------------------------- | --------- | ----------- |
-| `search`, `list`, `check`, `plan`                     | Yes       | Yes         |
-| Instructions in `AGENTS.md`                           | Yes       | Yes         |
-| Its searches are recorded, for each plan              | Yes       | Yes         |
-| The documents it opens by itself are recorded         | No        | Yes         |
-| Told right after saving that a header needs attention | No        | Yes         |
-| Reminded of the rules after its context is compacted  | No        | Yes         |
+| Feature                                                      | Any agent | Claude Code |
+| ------------------------------------------------------------ | --------- | ----------- |
+| Every command in the [table below](#commands), except `hook` | Yes       | Yes         |
+| Instructions in `AGENTS.md`                                  | Yes       | Yes         |
+| Its searches are recorded, for each plan                     | Yes       | Yes         |
+| The documents it opens by itself are recorded                | No        | Yes         |
+| Told right after saving that a header needs attention        | No        | Yes         |
+| Reminded of the rules after its context is compacted         | No        | Yes         |
 
 The last three are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
+
+## Commands
+
+| Command                             | What it does                                              | Options                                    |
+| ----------------------------------- | --------------------------------------------------------- | ------------------------------------------ |
+| [`init`](#install)                  | Shows what setting up docplan would change, or changes it | `--write`, `--starter`                     |
+| [`search "<words>"`](#search)       | Prints the sections that match best                       | `--limit`, `--path`, `--full`, `--rebuild` |
+| [`list`](#search)                   | Lists the documents with their status and summary         | `--path`                                   |
+| [`check`](#checks)                  | Checks the document headers and the rule files            |                                            |
+| [`plan new <title>`](#plans)        | Creates the next numbered plan                            | `--branch`                                 |
+| [`plan list`](#plans)               | Lists the open plans, and what each one waits for         |                                            |
+| [`plan archive`](#plans)            | Moves the merged plans to the `done` folder               | `--dry-run`                                |
+| [`benchmark`](#what-to-expect)      | Tests the search with your own questions                  |                                            |
+| [`usage`](#usage-in-real-work)      | Reports the searches and document reads of real work      | `--since`, `--sessions`, `--missed`        |
+| [`hook <name>`](#claude-code-hooks) | What Claude Code's hooks call. You don't run it yourself  |                                            |
+
+`docplan --help` explains each option.
 
 ## Search
 
@@ -161,7 +190,7 @@ Add them when you write the document, and when a search misses and other words f
 
 ## The index
 
-One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown is the source of truth: delete the index whenever you like, and the next search builds it again.
+One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown is the source of truth: delete the index whenever you like, and the next search builds it again. `docplan search "<words>" --rebuild` does the same without deleting it.
 
 ```mermaid
 erDiagram
@@ -231,7 +260,8 @@ A plan is a markdown file that says what will be built, in which phases, and how
 ```sh
 docplan plan new "Contact form" --branch features/contact  # docs/plans/01-contact-form.md
 docplan plan list                                          # the open ones, and what each waits for
-docplan plan archive                                       # moves the merged ones to docs/plans/done/
+docplan plan archive --dry-run                             # says which merged ones would move
+docplan plan archive                                       # moves them to docs/plans/done/
 ```
 
 ```mermaid
