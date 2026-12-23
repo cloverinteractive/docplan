@@ -5,9 +5,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { toCommandPrefix } from './commandPrefix.js'
 import { findHeaderProblems, findModelProblems } from './documentHeader.js'
-import { isRecord, openProject } from './project.js'
+import { isRecord, openProject, SETTINGS_FILE } from './project.js'
 import type { Project } from './project.js'
-import { findSources } from './sources.js'
+import { findSources, MARKDOWN_EXTENSION } from './sources.js'
+import { recordDocumentRead } from './usageRecord.js'
 
 const WHOLE_FILE_TOOL = 'Write'
 const MODEL_LINE_PATTERN = /^model:/m
@@ -95,8 +96,40 @@ export function toAfterCompactAnswer({ folder }: HookInput): string {
   })}\n`
 }
 
+function toLineNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined
+}
+
+/** After an agent reads a document, writes down which lines. Says nothing. */
+export function recordReadDocument({ data }: HookInput): string {
+  const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
+  const filePath = toolInput.file_path
+
+  if (!isRecord(data) || typeof filePath !== 'string' || !filePath.endsWith(MARKDOWN_EXTENSION)) {
+    return ''
+  }
+
+  const project = openProject(dirname(filePath))
+  const path = relative(project.root, filePath).split(sep).join('/')
+
+  // An agent can read a document of another project, which may not use docplan at all.
+  if (!existsSync(join(project.root, SETTINGS_FILE)) || !findSources(project).includes(path)) {
+    return ''
+  }
+
+  recordDocumentRead(project, {
+    session: typeof data.session_id === 'string' ? data.session_id : '',
+    path,
+    firstLine: toLineNumber(toolInput.offset),
+    lineCount: toLineNumber(toolInput.limit),
+  })
+
+  return ''
+}
+
 const HOOKS = new Map([
   ['document-saved', toDocumentSavedAnswer],
+  ['document-read', recordReadDocument],
   ['after-compact', toAfterCompactAnswer],
 ])
 
@@ -104,7 +137,7 @@ export function runHook(hookName: string, inputText: string, folder: string): st
   const toAnswer = HOOKS.get(hookName)
 
   if (toAnswer === undefined) {
-    throw new Error(`Unknown hook: ${hookName}. The hooks are ${[...HOOKS.keys()].join(' and ')}.`)
+    throw new Error(`Unknown hook: ${hookName}. The hooks are ${[...HOOKS.keys()].join(', ')}.`)
   }
 
   try {

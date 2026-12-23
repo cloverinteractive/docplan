@@ -1,25 +1,16 @@
 // Builds the section index (.docplan/index.db) from the project's markdown. The index is derived: the
 // markdown is the source of truth.
 
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { findCodeNameWords } from './codeNames.js'
+import { createLocalFolder, LOCAL_FOLDER } from './localFolder.js'
 import type { Project } from './project.js'
 import { readHeader, splitMarkdown } from './sections.js'
 import type { Section } from './sections.js'
 import { findSources } from './sources.js'
 import { runSqlite, toSqlString } from './sqlite.js'
 
-const INDEX_FOLDER = '.docplan'
 const INDEX_FILE = 'index.db'
 const MILLISECONDS_PER_SECOND = 1000
 
@@ -59,7 +50,7 @@ type SourceDocument = {
 }
 
 export function toIndexPath(root: string): string {
-  return join(root, INDEX_FOLDER, INDEX_FILE)
+  return join(root, LOCAL_FOLDER, INDEX_FILE)
 }
 
 function toSectionInsert(section: Section, keywords: string): string {
@@ -105,9 +96,7 @@ export function buildIndex(project: Project): void {
   const inserts = documents.flatMap((document) => toDocumentInserts(document))
   const sql = [SCHEMA_SQL, 'BEGIN;', ...inserts, 'COMMIT;'].join('\n')
 
-  mkdirSync(join(project.root, INDEX_FOLDER), { recursive: true })
-  // Hides the whole folder from git, without touching the project's own .gitignore.
-  writeFileSync(join(project.root, INDEX_FOLDER, '.gitignore'), '*\n')
+  createLocalFolder(project.root)
   rmSync(temporaryPath, { force: true })
 
   try {

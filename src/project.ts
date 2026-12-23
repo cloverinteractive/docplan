@@ -33,6 +33,8 @@ export type Settings = {
   /** Documents that need no header. */
   readonly withoutHeader: readonly string[]
   readonly rules: readonly RuleSet[]
+  /** Whether searches and document reads are written down, on this computer only. */
+  readonly recordUsage: boolean
 }
 
 export type Project = {
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Read by people first, on GitHub, where a header shows as a table above the title.
   withoutHeader: ['README.md'],
   rules: [{ core: 'AGENTS.md', folder: 'agents', maxLines: 200 }],
+  recordUsage: true,
 }
 
 // Lets an editor find a schema; docplan itself doesn't read it.
@@ -162,6 +165,12 @@ export function toSettings(values: unknown): Settings {
     throw toSettingError('synonyms', 'a list of word lists')
   }
 
+  const recordUsage = values.recordUsage ?? DEFAULT_SETTINGS.recordUsage
+
+  if (typeof recordUsage !== 'boolean') {
+    throw toSettingError('recordUsage', 'true or false')
+  }
+
   return {
     files: readPathList(values, 'files'),
     folders: readPathList(values, 'folders'),
@@ -173,6 +182,7 @@ export function toSettings(values: unknown): Settings {
     planFields: readTextList(values, 'planFields', 'a list of field names'),
     withoutHeader: readPathList(values, 'withoutHeader'),
     rules: readRules(values),
+    recordUsage,
   }
 }
 

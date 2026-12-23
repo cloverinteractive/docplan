@@ -10,6 +10,7 @@ import { runPlanCommand } from './planCommands.js'
 import { openProject } from './project.js'
 import { toDocumentText, toHitText } from './resultText.js'
 import { updateIndex } from './sectionIndex.js'
+import { recordSearch } from './usageRecord.js'
 
 export type CommandResult = {
   readonly exitCode: 0 | 1
@@ -50,7 +51,8 @@ Commands:
   plan archive      Move the merged plans to the done folder
       --dry-run       Only say what would move
   benchmark         Measure the search against the project's own questions
-  hook <name>       What Claude Code's hooks call: document-saved, after-compact
+  hook <name>       What Claude Code's hooks call: document-saved, document-read
+                    or after-compact
 
 Options:
   -h, --help     Show this help
@@ -89,15 +91,25 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
 
   updateIndex(project, values.rebuild)
 
-  const hits = findSections(project, {
-    matchQuery,
-    limit: Number(values.limit),
-    pathPrefix: toPathPrefix(values.path),
+  const pathPrefix = toPathPrefix(values.path)
+  const hits = findSections(project, { matchQuery, limit: Number(values.limit), pathPrefix })
+
+  const output =
+    hits.length === 0
+      ? `No section matches "${question}". Try fewer or other words.\n`
+      : hits.map((hit) => toHitText(hit, values.full)).join('\n')
+
+  recordSearch(project, {
+    // Claude Code sets it, with the same id that its hooks get.
+    session: process.env.CLAUDE_CODE_SESSION_ID ?? '',
+    question,
+    pathPrefix,
+    isFull: values.full,
+    hits,
+    output,
   })
 
-  return hits.length === 0
-    ? `No section matches "${question}". Try fewer or other words.\n`
-    : hits.map((hit) => toHitText(hit, values.full)).join('\n')
+  return output
 }
 
 function runList({ commandArguments, folder }: CommandInput): string {

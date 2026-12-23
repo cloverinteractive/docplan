@@ -90,7 +90,7 @@ Releases are also copied to [GitHub Packages](https://github.com/cloverinteracti
 
 - `docplan.config.json`, with the documents it finds
 - a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
-- two hooks in `.claude/settings.json`, next to the ones you have
+- three hooks in `.claude/settings.json`, next to the ones you have
 
 Run it again after an update: it only changes what is missing or out of date.
 
@@ -126,10 +126,12 @@ Any agent that can run a command. There is no server or protocol: the agent read
 | ----------------------------------------------------- | --------- | ----------- |
 | `search`, `list`, `check`, `plan`                     | Yes       | Yes         |
 | Instructions in `AGENTS.md`                           | Yes       | Yes         |
+| Its searches are recorded, for each plan              | Yes       | Yes         |
+| The documents it opens by itself are recorded         | No        | Yes         |
 | Told right after saving that a header needs attention | No        | Yes         |
 | Reminded of the rules after its context is compacted  | No        | Yes         |
 
-The last two are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
+The last three are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
 
 ## Search
 
@@ -153,7 +155,7 @@ keywords: modal, popup
 ---
 ```
 
-For words that mean the same in the whole project, use `synonyms` in the [settings](#settings). Add either one when a search misses and other words find the answer, not when a plan is written: plans often stay out of git, and the settings don't.
+Add them when you write the document, and when a search misses and other words find the answer. For a pair of words that several documents need, use `synonyms` in the [settings](#settings). Don't take either from a plan: plans often stay out of git, and the settings don't.
 
 ## The index
 
@@ -183,6 +185,14 @@ erDiagram
 
 - `documents` has one row per file, from its header. `docplan list` reads it.
 - `sections` has one row per heading, in a full-text table (FTS5). `docplan search` reads it, and `start_line` and `end_line` are the lines the agent opens.
+
+## What it records
+
+Each search, and each document that Claude Code reads, adds a line to `.docplan/usage.db`: when, in which session, for which plan, what was searched and found, and how many tokens it took. The plan is the open one whose `branch` is checked out.
+
+It stays on your computer. Git doesn't see it, and docplan sends nothing anywhere. It holds the words that were searched and the paths of your documents, never their text. Delete the file to start over, or set `recordUsage` to `false` to stop it.
+
+Documents opened with a terminal command, such as `cat`, aren't recorded.
 
 ## Plans
 
@@ -236,6 +246,7 @@ Run it before a commit or in CI.
 | Hook                          | When                             | What it does                                                                        |
 | ----------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
 | `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that it names a model that isn't in use |
+| `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                      |
 | `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again                                         |
 
 The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
@@ -244,18 +255,19 @@ The model is compared when Claude writes a whole document or changes its `model`
 
 Optional, in `docplan.config.json` at the root of the project:
 
-| Setting          | Default                                                              | What it is                                                       |
-| ---------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `files`          | `["README.md"]`                                                      | Single documents to index                                        |
-| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                                |
-| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched  |
-| `mainBranches`   | `["main", "master"]`                                                 | Where finished work is merged. One that doesn't exist is skipped |
-| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`      |
-| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                             |
-| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                       |
-| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                                |
-| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                    |
-| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                 |
+| Setting          | Default                                                              | What it is                                                        |
+| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `files`          | `["README.md"]`                                                      | Single documents to index                                         |
+| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                                 |
+| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched   |
+| `mainBranches`   | `["main", "master"]`                                                 | Where finished work is merged. One that doesn't exist is skipped  |
+| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`       |
+| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                              |
+| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                        |
+| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                                 |
+| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                     |
+| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                  |
+| `recordUsage`    | `true`                                                               | Whether [its use is recorded](#what-it-records), on your computer |
 
 ## Development
 

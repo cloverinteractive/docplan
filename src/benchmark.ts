@@ -9,13 +9,13 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { estimateTokens } from './estimateTokens.js'
 import { DEFAULT_LIMIT, findSections } from './findSections.js'
 import { toMatchQuery } from './matchQuery.js'
 import { readJsonFile } from './project.js'
 import type { Project } from './project.js'
 import { toHitText } from './resultText.js'
 
-const CHARACTERS_PER_TOKEN = 4
 const MISS_RANK = 0
 const RANK_WIDTH = 5
 const TOKENS_WIDTH = 14
@@ -62,10 +62,6 @@ function readQuestions({ root, settings }: Project): readonly Question[] {
   }
 
   return questions
-}
-
-function estimateTokens(text: string): number {
-  return Math.ceil(text.length / CHARACTERS_PER_TOKEN)
 }
 
 function measureQuestion(project: Project, { question, path, heading }: Question): Measurement {
