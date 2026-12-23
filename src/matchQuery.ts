@@ -1,6 +1,9 @@
 // Turns a question into a full-text query.
 
-const WORD_PATTERN = /[\p{L}\p{N}_]+/gu
+import { splitCodeName } from './codeNames.js'
+
+// A task id, such as ABC-12, stays whole: "ABC" alone would find every other task.
+const WORD_PATTERN = /\p{L}[\p{L}\p{N}]*-\p{N}+(?![\p{L}\p{N}_])|[\p{L}\p{N}_]+/gu
 
 // Words too common to say anything about which section is meant.
 const STOP_WORDS: ReadonlySet<string> = new Set(
@@ -31,16 +34,18 @@ export function findSynonyms(word: string, synonymGroups: SynonymGroups): readon
 }
 
 /**
- * Each meaningful word and its synonyms, quoted and joined with OR, so the sections that hold the most
- * of them rank first. Empty when no word is left.
+ * Each meaningful word, a camel case name also as its words, and the synonyms, quoted and joined with
+ * OR, so the sections that hold the most of them rank first. Quoted words match only next to each other.
+ * Empty when no word is left.
  */
 export function toMatchQuery(question: string, synonymGroups: SynonymGroups): string {
-  const words = question.toLowerCase().match(WORD_PATTERN) ?? []
-  const meaningfulWords = words.filter((word) => !STOP_WORDS.has(word))
+  const words = question.match(WORD_PATTERN) ?? []
+  const meaningfulWords = words.filter((word) => !STOP_WORDS.has(word.toLowerCase()))
 
   const expandedWords = meaningfulWords.flatMap((word) => [
-    word,
-    ...findSynonyms(word, synonymGroups),
+    word.toLowerCase(),
+    splitCodeName(word).toLowerCase(),
+    ...findSynonyms(word.toLowerCase(), synonymGroups),
   ])
 
   return [...new Set(expandedWords)].map((word) => `"${word.replaceAll('"', '""')}"`).join(' OR ')

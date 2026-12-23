@@ -139,7 +139,9 @@ docplan search "contact form" --limit 3 --full  # three, printed whole
 docplan list --path docs/plans/                 # every document, with its status and summary
 ```
 
-Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well.
+Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
+
+"contact dialog" also finds `ContactDialog`, and a task id such as `ABC-12` finds that task and no other.
 
 A document's header can add words that people search for but the text doesn't use:
 
@@ -150,6 +152,8 @@ summary: How it opens over another page
 keywords: modal, popup
 ---
 ```
+
+For words that mean the same in the whole project, use `synonyms` in the [settings](#settings). Add either one when a search misses and other words find the answer, not when a plan is written: plans often stay out of git, and the settings don't.
 
 ## The index
 
@@ -170,6 +174,7 @@ erDiagram
     text heading "searched, counts most"
     text body "searched"
     text keywords "searched, from the header"
+    text code_names "searched, ContactDialog as Contact Dialog"
     text trail "Design > Layout > Breakpoints"
     int start_line
     int end_line

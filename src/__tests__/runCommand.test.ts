@@ -72,6 +72,55 @@ describe('docplan search', () => {
     ])
   })
 
+  it("puts a plan's other sections, and its pull request's, after the docs", (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/plans/01-letters.md': '# Letter\nA letter.\n## Letter box\nA letter box.',
+      'docs/plans/01-letters.pr.md': '# Letter\nThe letter.',
+      'docs/plans/02-stamps.md': '# Letter stamps\nA letter needs one.',
+      'docs/post.md':
+        '# Post\nThe office opens every day from nine to five, and someone there takes your letter.',
+    })
+
+    const allPaths = readFoundPaths(runCommand(['search', 'letter'], root).output)
+    const planPaths = runCommand(['search', 'letter', '--path', 'docs/plans/'], root).output
+
+    // One section of each plan, the doc, and then the plan's other two.
+    assert.equal(allPaths.indexOf('docs/post.md'), 2)
+    assert.equal(allPaths.length, 5)
+    assert.equal(readFoundPaths(planPaths).length, 4)
+  })
+
+  it('finds a camel case name by its words, and the words by the name', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/parts.md': '# Parts\nUse `ContactDialog`.',
+      'docs/words.md': '# Words\nThe contact dialog closes itself.',
+      'docs/other.md': '# Other\nA dialog, and how to contact us.',
+    })
+
+    assert.ok(
+      readFoundPaths(runCommand(['search', 'contact dialog'], root).output).includes(
+        'docs/parts.md',
+      ),
+    )
+
+    assert.deepEqual(
+      readFoundPaths(runCommand(['search', 'ContactDialog'], root).output).toSorted(),
+      ['docs/parts.md', 'docs/words.md'],
+    )
+  })
+
+  it('finds a task id without the other tasks', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/one.md': '# One\nBuilt in ABC-12.',
+      'docs/two.md': '# Two\nBuilt in ABC-13.',
+    })
+
+    assert.deepEqual(readFoundPaths(runCommand(['search', 'ABC-12'], root).output), ['docs/one.md'])
+  })
+
   it('finds a document by its keywords, and a section by a synonym', (test) => {
     const root = createProject(test, PROJECT_FILES)
 

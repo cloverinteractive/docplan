@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { findCodeNameWords } from './codeNames.js'
 import type { Project } from './project.js'
 import { readHeader, splitMarkdown } from './sections.js'
 import type { Section } from './sections.js'
@@ -23,7 +24,7 @@ const INDEX_FILE = 'index.db'
 const MILLISECONDS_PER_SECOND = 1000
 
 // Raise it when the tables or the way sections are split change: older indexes are rebuilt.
-const INDEX_VERSION = 1
+const INDEX_VERSION = 2
 
 // The header fields stored per document, in column order. `path` comes first.
 const DOCUMENT_FIELDS = ['title', 'summary', 'status', 'suggested_model'] as const
@@ -35,6 +36,7 @@ CREATE VIRTUAL TABLE sections USING fts5(
   heading,
   body,
   keywords,
+  code_names,
   trail UNINDEXED,
   start_line UNINDEXED,
   end_line UNINDEXED,
@@ -66,6 +68,7 @@ function toSectionInsert(section: Section, keywords: string): string {
     toSqlString(section.heading),
     toSqlString(section.body),
     toSqlString(keywords),
+    toSqlString(findCodeNameWords(section.body)),
     toSqlString(section.trail),
     section.startLine,
     section.endLine,

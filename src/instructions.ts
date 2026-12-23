@@ -10,6 +10,8 @@ export function toInstructions(commandPrefix: string, plansFolder: string): stri
 
 - Search before reading a document whole: \`${commandPrefix} search "<names and nouns>"\` prints the best
   sections as \`path:start-end\`. Read only those lines, and search again with other words when they miss.
+- When other words find what the first ones missed, add the missing word to that document's \`keywords\`, or to
+  \`synonyms\` in \`docplan.config.json\` if the whole project uses both. Never add words only a plan uses.
 - \`${commandPrefix} list\` shows every document with its status and summary.
 - Plans live in \`${plansFolder}/\`. Create one with \`${commandPrefix} plan new "<title>" --branch <name>\`, then
   complete its header and its phases. Set \`status\` to \`ready\`, \`in-progress\` or \`built\` as it moves, and add
