@@ -11,6 +11,7 @@ import { openProject } from './project.js'
 import { toDocumentText, toHitText } from './resultText.js'
 import { updateIndex } from './sectionIndex.js'
 import { recordSearch } from './usageRecord.js'
+import { toUsageReport } from './usageReport.js'
 
 export type CommandResult = {
   readonly exitCode: 0 | 1
@@ -51,6 +52,10 @@ Commands:
   plan archive      Move the merged plans to the done folder
       --dry-run       Only say what would move
   benchmark         Measure the search against the project's own questions
+  usage             Report the searches and document reads of real work, by plan
+      --since <date>  Only from this day on, such as 2026-01-05 (UTC)
+      --sessions      One line for each session instead
+      --missed        Also list the searches that led nowhere
   hook <name>       What Claude Code's hooks call: document-saved, document-read
                     or after-compact
 
@@ -60,6 +65,7 @@ Options:
 `
 
 const WHOLE_NUMBER_PATTERN = /^[1-9]\d*$/
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 function toPathPrefix(path: string): string {
   return path.replaceAll('\\', '/').replace(/^\.\//, '')
@@ -137,6 +143,36 @@ function runBenchmarkCommand({ commandArguments, folder }: CommandInput): string
   return runBenchmark(project)
 }
 
+/** Whether a text is a real day, written as 2026-01-05. February 30 would turn into March 2. */
+function isDay(text: string): boolean {
+  const date = new Date(`${text}T00:00:00.000Z`)
+
+  return (
+    DAY_PATTERN.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
+  )
+}
+
+function runUsage({ commandArguments, folder }: CommandInput): string {
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: {
+      since: { type: 'string' },
+      sessions: { type: 'boolean', default: false },
+      missed: { type: 'boolean', default: false },
+    },
+  })
+
+  if (values.since !== undefined && !isDay(values.since)) {
+    throw new Error(`--since must be a day, such as 2026-01-05, not "${values.since}".`)
+  }
+
+  return toUsageReport(openProject(folder), {
+    since: values.since ?? '',
+    isBySession: values.sessions,
+    hasMissed: values.missed,
+  })
+}
+
 function runCheck({ commandArguments, folder }: CommandInput): string {
   parseArgs({ args: [...commandArguments], options: {} })
 
@@ -180,6 +216,7 @@ const COMMANDS = new Map([
   ['check', runCheck],
   ['plan', runPlanCommand],
   ['benchmark', runBenchmarkCommand],
+  ['usage', runUsage],
   ['hook', runHookCommand],
 ])
 

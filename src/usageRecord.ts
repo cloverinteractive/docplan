@@ -8,6 +8,7 @@ import { estimateTokens } from './estimateTokens.js'
 import type { SectionHit } from './findSections.js'
 import { createLocalFolder, LOCAL_FOLDER } from './localFolder.js'
 import { readOpenPlans } from './plans.js'
+import type { Plan } from './plans.js'
 import type { Project } from './project.js'
 import { runSqlite, toSqlString } from './sqlite.js'
 
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS searches (
   happened_at TEXT NOT NULL,
   session TEXT NOT NULL,
   plan TEXT NOT NULL,
+  plan_status TEXT NOT NULL,
   question TEXT NOT NULL,
   path_prefix TEXT NOT NULL,
   is_full INTEGER NOT NULL,
@@ -34,6 +36,7 @@ CREATE TABLE IF NOT EXISTS document_reads (
   happened_at TEXT NOT NULL,
   session TEXT NOT NULL,
   plan TEXT NOT NULL,
+  plan_status TEXT NOT NULL,
   path TEXT NOT NULL,
   start_line INTEGER NOT NULL,
   end_line INTEGER NOT NULL,
@@ -75,17 +78,17 @@ function readCurrentBranch(root: string): string {
   return result.error || result.status !== 0 ? '' : result.stdout.trim()
 }
 
-/** The open plan that the current branch is for. Empty when there is none. */
-function findCurrentPlan(project: Project): string {
+/** The open plan that the current branch is for, if there is one. */
+function findCurrentPlan(project: Project): Plan | undefined {
   const plansWithBranch = readOpenPlans(project).filter(({ branch }) => branch !== '')
 
   if (plansWithBranch.length === 0) {
-    return ''
+    return undefined
   }
 
   const currentBranch = readCurrentBranch(project.root)
 
-  return plansWithBranch.find(({ branch }) => branch === currentBranch)?.name ?? ''
+  return plansWithBranch.find(({ branch }) => branch === currentBranch)
 }
 
 function addRow(
@@ -93,9 +96,12 @@ function addRow(
   table: string,
   row: Readonly<Record<string, string | number>>,
 ): void {
+  const plan = findCurrentPlan(project)
+
   const fullRow = {
     happened_at: new Date().toISOString(),
-    plan: findCurrentPlan(project),
+    plan: plan?.name ?? '',
+    plan_status: plan?.status ?? '',
     ...row,
   }
 

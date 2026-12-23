@@ -1,0 +1,92 @@
+// Reads back what usageRecord.ts wrote down.
+
+import { existsSync } from 'node:fs'
+import type { Project } from './project.js'
+import { readRows, toSqlString } from './sqlite.js'
+import { toUsagePath } from './usageRecord.js'
+
+type Use = {
+  /** In UTC, as 2026-01-05T10:00:00.000Z. */
+  readonly time: string
+  /** Empty when the agent doesn't say. */
+  readonly session: string
+  /** Empty when no plan was for the branch. */
+  readonly plan: string
+  readonly planStatus: string
+}
+
+export type FoundSection = {
+  readonly path: string
+  readonly startLine: number
+  readonly endLine: number
+  readonly wholeTokens: number
+}
+
+export type RecordedSearch = Use & {
+  readonly question: string
+  /** Whether it printed the sections whole. */
+  readonly isFull: boolean
+  readonly hits: readonly FoundSection[]
+  readonly outputTokens: number
+}
+
+export type RecordedRead = Use & {
+  readonly path: string
+  readonly startLine: number
+  readonly endLine: number
+  readonly isWhole: boolean
+  readonly readTokens: number
+  readonly wholeTokens: number
+}
+
+export type RecordedUsage = {
+  readonly searches: readonly RecordedSearch[]
+  readonly reads: readonly RecordedRead[]
+}
+
+type SearchRow = Omit<RecordedSearch, 'isFull' | 'hits'> & {
+  readonly isFull: number
+  readonly hits: string
+}
+
+type ReadRow = Omit<RecordedRead, 'isWhole'> & { readonly isWhole: number }
+
+const USE_COLUMNS = 'happened_at AS time, session, plan, plan_status AS planStatus'
+
+/**
+ * Everything recorded, oldest first.
+ *
+ * @param since a day, as 2026-01-05, or empty for all of it
+ */
+export function readUsage(project: Project, since: string): RecordedUsage {
+  const usagePath = toUsagePath(project.root)
+
+  // SQLite would create the file.
+  if (!existsSync(usagePath)) {
+    return { searches: [], reads: [] }
+  }
+
+  // Dates in this format sort as text.
+  const condition = `WHERE happened_at >= ${toSqlString(since)} ORDER BY happened_at, id;`
+
+  // The columns of each query.
+  const searchRows = readRows(
+    usagePath,
+    `SELECT ${USE_COLUMNS}, question, is_full AS isFull, hits, output_tokens AS outputTokens FROM searches ${condition}`,
+  ) as readonly SearchRow[]
+
+  const readRowList = readRows(
+    usagePath,
+    `SELECT ${USE_COLUMNS}, path, start_line AS startLine, end_line AS endLine, is_whole AS isWhole, read_tokens AS readTokens, whole_tokens AS wholeTokens FROM document_reads ${condition}`,
+  ) as readonly ReadRow[]
+
+  return {
+    searches: searchRows.map((row) => ({
+      ...row,
+      isFull: row.isFull === 1,
+      // Written by usageRecord.ts.
+      hits: JSON.parse(row.hits) as readonly FoundSection[],
+    })),
+    reads: readRowList.map((row) => ({ ...row, isWhole: row.isWhole === 1 })),
+  }
+}

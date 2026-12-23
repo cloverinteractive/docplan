@@ -186,9 +186,37 @@ erDiagram
 - `documents` has one row per file, from its header. `docplan list` reads it.
 - `sections` has one row per heading, in a full-text table (FTS5). `docplan search` reads it, and `start_line` and `end_line` are the lines the agent opens.
 
-## What it records
+## Usage in real work
 
-Each search, and each document that Claude Code reads, adds a line to `.docplan/usage.db`: when, in which session, for which plan, what was searched and found, and how many tokens it took. The plan is the open one whose `branch` is checked out.
+`docplan benchmark` tests the search with your questions. `docplan usage` shows what agents did with it (an example, with invented numbers):
+
+```console
+$ docplan usage
+Plan             Searches  Doc reads (partial)  Tokens  Whole docs  Saved
+01-contact-form        12              15 (11)   9,400      31,000    70%
+No plan                 3                4 (1)   5,200       6,100    15%
+Total                  15              19 (12)  14,600      37,100    61%
+
+After a search: 9 read at the lines found, 3 read whole, 3 nothing read.
+Searches by the plan's status: 8 draft, 4 in-progress.
+Docs read again in the same session: 2.
+Reads of rule files: 6, again in the same session: 2, tokens: 8,300. Not in the table: they are read whole on purpose.
+```
+
+```sh
+docplan usage --since 2026-01-05  # only from this day on, in UTC
+docplan usage --sessions          # one line for each session instead of each plan
+docplan usage --missed            # also the searches that worked only with other words
+```
+
+- **"Saved" is an estimate:** the tokens that searches and reads took, against reading the same documents whole, once in each session. Nobody can know what the agent would have read without docplan.
+- **Your numbers are yours.** They depend on your documents, your agent and the work.
+- **It works with any agent, but not equally.** Searches always count. Documents that an agent opens by itself need a hook, which `init` adds for Claude Code. Without it, a plan has nothing to compare and shows `-`, unless the agent searches with `--full`.
+- **`--missed` finds words for `keywords`.** It quotes what was searched, so look at it before you share it.
+
+### What it records
+
+Each search, and each document that Claude Code reads, adds a line to `.docplan/usage.db`: when, in which session, for which plan and its status, what was searched and found, and how many tokens it took. The plan is the open one whose `branch` is checked out.
 
 It stays on your computer. Git doesn't see it, and docplan sends nothing anywhere. It holds the words that were searched and the paths of your documents, never their text. Delete the file to start over, or set `recordUsage` to `false` to stop it.
 

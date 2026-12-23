@@ -67,14 +67,14 @@ describe('the record of searches', () => {
     ])
   })
 
-  it('names the plan of the current branch', (test) => {
+  it('names the plan of the current branch, and its status', (test) => {
     const root = createProject(test, PROJECT_FILES)
 
     execFileSync('git', ['init', '--quiet', '--initial-branch', 'features/forms'], { cwd: root })
     runCommand(['search', 'sending'], root)
 
-    assert.deepEqual(readRows(toUsagePath(root), 'SELECT plan FROM searches'), [
-      { plan: '01-forms' },
+    assert.deepEqual(readRows(toUsagePath(root), 'SELECT plan, plan_status FROM searches'), [
+      { plan: '01-forms', plan_status: 'in-progress' },
     ])
   })
 
