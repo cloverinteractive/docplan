@@ -1,12 +1,3 @@
----
-title: Rules and docs that agents follow
-summary: How to split rules, write documents and plan work so that coding agents load little and miss less
-agent: Claude Code
-agent_version: 2.1.356
-model: claude-opus-5-6
-updated: 2026-12-22
----
-
 # Rules and docs that agents follow
 
 What worked while rebuilding a website with coding agents, one plan at a time, together with common good practice. None
