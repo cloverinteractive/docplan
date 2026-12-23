@@ -1,14 +1,20 @@
 {
   "name": "@cloverinteractive/docplan",
-  "version": "0.1.0",
-  "description": "Keeps a project's markdown useful to coding agents: section search, document headers and plans.",
+  "version": "0.1.1",
+  "description": "Give coding agents the section they need, not the whole file. Searches your project's markdown, checks its headers and manages plans.",
   "keywords": [
-    "agents",
+    "agents-md",
+    "ai-agents",
     "claude-code",
     "cli",
+    "coding-agents",
+    "context-engineering",
+    "developer-tools",
     "documentation",
+    "llm",
     "markdown",
-    "plans"
+    "plans",
+    "search"
   ],
   "license": "MIT",
   "author": "Enrique Vidal",
@@ -16,8 +22,11 @@
     "type": "git",
     "url": "git+https://github.com/cloverinteractive/docplan.git"
   },
+  "homepage": "https://github.com/cloverinteractive/docplan#readme",
+  "bugs": "https://github.com/cloverinteractive/docplan/issues",
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "@cloverinteractive:registry": "https://registry.npmjs.org/"
   },
   "type": "module",
   "bin": {
