@@ -8,8 +8,6 @@ In the project it was built for, finding an answer took **71% fewer tokens** tha
 
 It runs on your machine: no account, no AI model to download, no npm dependencies, and nothing sent anywhere.
 
-> Not published yet: the install steps below start working with the first release.
-
 ## How it works
 
 ```mermaid

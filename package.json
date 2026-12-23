@@ -1,7 +1,6 @@
 {
   "name": "@cloverinteractive/docplan",
   "version": "0.1.0",
-  "private": true,
   "description": "Keeps a project's markdown useful to coding agents: section search, document headers and plans.",
   "keywords": [
     "agents",
