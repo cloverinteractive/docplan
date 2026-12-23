@@ -78,6 +78,20 @@ describe('the record of searches', () => {
     ])
   })
 
+  it("finds the plan by its task, when the branch's name has it", (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docs/plans/02-task.md': '---\nstatus: ready\ntask: ABC-12\n---\n# Plan\nText.\n',
+    })
+
+    execFileSync('git', ['init', '--quiet', '--initial-branch', 'abc-12-sending'], { cwd: root })
+    runCommand(['search', 'sending'], root)
+
+    assert.deepEqual(readRows(toUsagePath(root), 'SELECT plan FROM searches'), [
+      { plan: '02-task' },
+    ])
+  })
+
   it('writes nothing when the project turns it off', (test) => {
     const root = createProject(test, {
       ...PROJECT_FILES,

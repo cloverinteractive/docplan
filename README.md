@@ -65,6 +65,8 @@ To measure your own project, write `docplan.questions.json` and run `docplan ben
 ]
 ```
 
+When a question misses, it shows what came first instead. Read it before you blame the search: the question may expect the wrong section.
+
 ## Install
 
 You need Node 22.13 or later and the `sqlite3` command, 3.33 or later. macOS has it. Linux: `apt install sqlite3`. Windows: `winget install SQLite.SQLite`.
@@ -216,7 +218,7 @@ docplan usage --missed            # also the searches that worked only with othe
 
 ### What it records
 
-Each search, and each document that Claude Code reads, adds a line to `.docplan/usage.db`: when, in which session, for which plan and its status, what was searched and found, and how many tokens it took. The plan is the open one whose `branch` is checked out.
+Each search, and each document that Claude Code reads, adds a line to `.docplan/usage.db`: when, in which session, for which plan and its status, what was searched and found, and how many tokens it took. The plan is the open one whose `branch` is checked out, or whose `task` is in the branch's name.
 
 It stays on your computer. Git doesn't see it, and docplan sends nothing anywhere. It holds the words that were searched and the paths of your documents, never their text. Delete the file to start over, or set `recordUsage` to `false` to stop it.
 
@@ -250,15 +252,15 @@ You or the agent set the status in the plan's header. Archiving keeps finished p
 
 These header fields drive the rest:
 
-| Field        | Example            | What it does                                                                         |
-| ------------ | ------------------ | ------------------------------------------------------------------------------------ |
-| `status`     | `in-progress`      | `draft`, `ready`, `in-progress` or `built`                                           |
-| `depends_on` | `03, 05`           | The plan waits until these are archived                                              |
-| `pr`         | `23`               | Archived once a commit on a main branch ends in `(#23)`, or merges that pull request |
-| `branch`     | `features/contact` | Archived once a merge commit names the branch and the status is `built`              |
-| `task`       | `ABC-12`           | The same, with a task id in a commit's subject. Several are separated by commas      |
+| Field        | Example            | What it does                                                                                  |
+| ------------ | ------------------ | --------------------------------------------------------------------------------------------- |
+| `status`     | `in-progress`      | `draft`, `ready`, `in-progress` or `built`                                                    |
+| `depends_on` | `03, 05`           | The plan waits until these are archived                                                       |
+| `pr`         | `23`               | Archived once a commit on a main branch ends in `(#23)`, or merges that pull request          |
+| `branch`     | `features/contact` | Archived once a merge commit names the branch and the status is `built`                       |
+| `task`       | `ABC-12`           | The same, with a task id in a commit's subject or a merged branch's name. Several: use commas |
 
-A squash merge doesn't name its branch, so a plan merged that way needs its `pr`. With a `pr`, the status doesn't matter.
+A plan needs one of the last three. A squash merge doesn't name its branch, so a plan merged that way needs its `pr`. With a `pr`, the status doesn't matter.
 
 ## Checks
 

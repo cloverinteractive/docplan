@@ -211,6 +211,47 @@ describe('docplan benchmark', () => {
 
     assert.match(output, /Found first: 1\/2/)
     assert.match(output, /Found in the top 5: 1\/2/)
+    assert.match(output, /^miss .* zebra\n +came first: nothing$/m)
+    assert.match(output, /^Saved on the question in the middle: -?\d+%/m)
+  })
+
+  it('shows what came first instead of the section it expected', (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'sending form', path: 'docs/home.md', heading: 'Home' },
+      ]),
+    })
+
+    assert.match(
+      runCommand(['benchmark'], root).output,
+      /came first: docs\/forms\.md {2}Forms > Sending$/m,
+    )
+  })
+
+  it('names every question whose document or section is gone, instead of missing them', (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'sending form', path: 'docs/forms.md', heading: 'Sending' },
+        { question: 'prices', path: 'docs/forms.md', heading: 'Prices' },
+        { question: 'stamps', path: 'docs/stamps.md', heading: 'Stamps' },
+      ]),
+    })
+
+    const { exitCode, errorOutput } = runCommand(['benchmark'], root)
+
+    assert.equal(exitCode, 1)
+
+    assert.equal(
+      errorOutput,
+      [
+        'docplan.questions.json is out of date:',
+        '- "prices": docs/forms.md has no section under "Prices"',
+        '- "stamps": docs/stamps.md doesn\'t exist',
+        '',
+      ].join('\n'),
+    )
   })
 
   it('says how to start when there are no questions', (test) => {

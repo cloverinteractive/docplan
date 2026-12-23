@@ -11,6 +11,7 @@ import { readOpenPlans } from './plans.js'
 import type { Plan } from './plans.js'
 import type { Project } from './project.js'
 import { runSqlite, toSqlString } from './sqlite.js'
+import { hasTaskId } from './taskIds.js'
 
 const USAGE_FILE = 'usage.db'
 
@@ -78,17 +79,19 @@ function readCurrentBranch(root: string): string {
   return result.error || result.status !== 0 ? '' : result.stdout.trim()
 }
 
-/** The open plan that the current branch is for, if there is one. */
+/** The open plan that names the current branch, or else one whose task is in the branch's name. */
 function findCurrentPlan(project: Project): Plan | undefined {
-  const plansWithBranch = readOpenPlans(project).filter(({ branch }) => branch !== '')
+  const openPlans = readOpenPlans(project)
+  const currentBranch = openPlans.length === 0 ? '' : readCurrentBranch(project.root)
 
-  if (plansWithBranch.length === 0) {
+  if (currentBranch === '') {
     return undefined
   }
 
-  const currentBranch = readCurrentBranch(project.root)
-
-  return plansWithBranch.find(({ branch }) => branch === currentBranch)
+  return (
+    openPlans.find(({ branch }) => branch === currentBranch) ??
+    openPlans.find(({ tasks }) => tasks.some((task) => hasTaskId(currentBranch, task)))
+  )
 }
 
 function addRow(

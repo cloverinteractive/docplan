@@ -9,6 +9,9 @@ export const PLAN_STATUSES = ['draft', 'ready', 'in-progress', 'built']
 
 export const PR_SUFFIX = '.pr.md'
 
+// Any of them tells when a plan's work is merged, so a plan that must have a branch can have another.
+const MERGE_FIELDS = ['branch', 'task', 'pr']
+
 // The roadmap and the template sit next to the plans, but aren't plans.
 const OTHER_FILES = ['README.md', PLAN_TEMPLATE_FILE]
 
@@ -50,12 +53,19 @@ export function findHeaderProblems(
   const isPlan = isOpenPlan(plansFolder, path)
   const header = readHeader(text)
   const requiredFields = isPlan ? [...documentFields, ...planFields] : documentFields
-  const missingFields = requiredFields.filter((field) => !header[field])
+  const hasMergeField = MERGE_FIELDS.some((field) => header[field])
+
+  const missingFields = requiredFields.filter((field) =>
+    field === 'branch' ? !hasMergeField : !header[field],
+  )
+
   const { status } = header
   const hasUnknownStatus = isPlan && Boolean(status) && !PLAN_STATUSES.includes(status ?? '')
 
   return [
-    ...missingFields.map((field) => `missing "${field}"`),
+    ...missingFields.map((field) =>
+      field === 'branch' ? 'missing "branch" (or "task", or "pr")' : `missing "${field}"`,
+    ),
     ...(hasUnknownStatus
       ? [`status "${status ?? ''}" is not one of ${PLAN_STATUSES.join(', ')}`]
       : []),
