@@ -45,6 +45,18 @@ export function findBodyStart(lines: readonly string[]): number {
   return closingIndex === -1 ? 0 : closingIndex + 1
 }
 
+/** A header value without its quotes. YAML writes a single quote inside single quotes twice. */
+function toPlainValue(value: string): string {
+  const quotedMatch = QUOTED_VALUE_PATTERN.exec(value)
+  const [, quote, content = ''] = quotedMatch ?? []
+
+  if (quote === undefined) {
+    return value
+  }
+
+  return quote === "'" ? content.replaceAll("''", "'") : content
+}
+
 /** The fields of a file's header. Only flat `key: value` lines are read: no lists or nested values. */
 export function readHeader(text: string): Header {
   const lines = text.split('\n')
@@ -54,7 +66,7 @@ export function readHeader(text: string): Header {
   return Object.fromEntries(
     fieldMatches
       .filter((match) => match !== null)
-      .map((match) => [match[1] ?? '', (match[2] ?? '').replace(QUOTED_VALUE_PATTERN, '$2')]),
+      .map((match) => [match[1] ?? '', toPlainValue(match[2] ?? '')]),
   )
 }
 

@@ -20,6 +20,8 @@ export type Settings = {
   /** Folders whose markdown is indexed, subfolders included. */
   readonly folders: readonly string[]
   readonly plansFolder: string
+  /** The branches that finished work is merged into. */
+  readonly mainBranches: readonly string[]
   /** Groups of words that mean the same in this project. Searching for one also finds the others. */
   readonly synonyms: readonly (readonly string[])[]
   /** The file with the questions of `docplan benchmark`. */
@@ -42,6 +44,8 @@ export const DEFAULT_SETTINGS: Settings = {
   files: ['README.md'],
   folders: ['docs', 'agents'],
   plansFolder: 'docs/plans',
+  // One that doesn't exist is skipped.
+  mainBranches: ['main', 'master'],
   synonyms: [],
   questionsFile: 'docplan.questions.json',
   documentFields: ['title', 'summary', 'agent', 'agent_version', 'model', 'updated'],
@@ -93,7 +97,7 @@ function toSettingError(name: string, expected: string): Error {
 
 function readTextList(
   values: Readonly<Record<string, unknown>>,
-  name: 'files' | 'folders' | 'withoutHeader' | 'documentFields' | 'planFields',
+  name: 'files' | 'folders' | 'mainBranches' | 'withoutHeader' | 'documentFields' | 'planFields',
   expected: string,
 ) {
   const value = values[name] ?? DEFAULT_SETTINGS[name]
@@ -162,6 +166,7 @@ export function toSettings(values: unknown): Settings {
     files: readPathList(values, 'files'),
     folders: readPathList(values, 'folders'),
     plansFolder: readPath(values, 'plansFolder'),
+    mainBranches: readTextList(values, 'mainBranches', 'a list of branch names'),
     synonyms: synonyms.map((group) => group.map((word) => word.toLowerCase())),
     questionsFile: readPath(values, 'questionsFile'),
     documentFields: readTextList(values, 'documentFields', 'a list of field names'),

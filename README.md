@@ -2,7 +2,7 @@
 
 Keeps a project's markdown useful to coding agents: find the right section instead of loading whole files, record who wrote each document and with which model, and take a plan from draft to archive.
 
-**In development.** It isn't on npm yet. The search and the checks work; the commands for plans come next.
+**In development.** It isn't on npm yet. The commands below work; `docplan init`, which sets up a project, comes next.
 
 ## Search
 
@@ -26,6 +26,30 @@ keywords: modal, popup
 ---
 ```
 
+## Plans
+
+A plan is a markdown file that says what will be built, in which phases, and how to know that each one is done.
+
+```sh
+docplan plan new "Contact form" --branch features/contact  # docs/plans/01-contact-form.md
+docplan plan list                                          # the open ones, and what each waits for
+docplan plan archive                                       # moves the merged ones to docs/plans/done/
+```
+
+`plan new` fills in what it can know. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
+
+These header fields drive the rest:
+
+| Field        | Example            | What it does                                                                         |
+| ------------ | ------------------ | ------------------------------------------------------------------------------------ |
+| `status`     | `in-progress`      | `draft`, `ready`, `in-progress` or `built`                                           |
+| `depends_on` | `03, 05`           | The plan waits until these are archived                                              |
+| `pr`         | `23`               | Archived once a commit on a main branch ends in `(#23)`, or merges that pull request |
+| `branch`     | `features/contact` | Archived once a merge commit names the branch and the status is `built`              |
+| `task`       | `ABC-12`           | The same, with a task id in a commit's subject. Several are separated by commas      |
+
+A squash merge doesn't name its branch, so a plan merged that way needs its `pr`.
+
 ## Checks
 
 `docplan check` fails, with one line per problem, when:
@@ -48,17 +72,18 @@ The model is compared when Claude writes a whole document or changes its `model`
 
 Optional, in `docplan.config.json` at the root of the project:
 
-| Setting          | Default                                                              | What it is                                                      |
-| ---------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `files`          | `["README.md"]`                                                      | Single documents to index                                       |
-| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                               |
-| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched |
-| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`     |
-| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                            |
-| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                      |
-| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                               |
-| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                   |
-| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                |
+| Setting          | Default                                                              | What it is                                                       |
+| ---------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `files`          | `["README.md"]`                                                      | Single documents to index                                        |
+| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                                |
+| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched  |
+| `mainBranches`   | `["main", "master"]`                                                 | Where finished work is merged. One that doesn't exist is skipped |
+| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`      |
+| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                             |
+| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                       |
+| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                                |
+| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                    |
+| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                 |
 
 ## Development
 

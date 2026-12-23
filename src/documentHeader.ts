@@ -3,12 +3,14 @@
 
 import type { Settings } from './project.js'
 import { readHeader } from './sections.js'
-import { toDoneFolder } from './sources.js'
+import { PLAN_TEMPLATE_FILE, toDoneFolder } from './sources.js'
 
 export const PLAN_STATUSES = ['draft', 'ready', 'in-progress', 'built']
 
-const PR_SUFFIX = '.pr.md'
-const ROADMAP_FILE = 'README.md'
+export const PR_SUFFIX = '.pr.md'
+
+// The roadmap and the template sit next to the plans, but aren't plans.
+const OTHER_FILES = ['README.md', PLAN_TEMPLATE_FILE]
 
 // Claude Code adds the size of the context window to some model ids: claude-opus-4-6[1m].
 const MODEL_VARIANT_PATTERN = /\[[^\]]*\]$/
@@ -23,13 +25,13 @@ function isPrDescription(plansFolder: string, path: string): boolean {
   return path.startsWith(`${plansFolder}/`) && path.endsWith(PR_SUFFIX)
 }
 
-/** Whether a document is an open plan. The roadmap (the folder's README) isn't one. */
+/** Whether a document is a plan that isn't archived. */
 export function isOpenPlan(plansFolder: string, path: string): boolean {
   return (
     path.startsWith(`${plansFolder}/`) &&
     !path.startsWith(`${toDoneFolder(plansFolder)}/`) &&
     !isPrDescription(plansFolder, path) &&
-    path !== `${plansFolder}/${ROADMAP_FILE}`
+    !OTHER_FILES.some((fileName) => path === `${plansFolder}/${fileName}`)
   )
 }
 

@@ -5,6 +5,7 @@ import { DEFAULT_LIMIT, findDocuments, findSections } from './findSections.js'
 import { runHook } from './hooks.js'
 import { toMatchQuery } from './matchQuery.js'
 import { readPackageVersion } from './packageVersion.js'
+import { runPlanCommand } from './planCommands.js'
 import { openProject } from './project.js'
 import { toDocumentText, toHitText } from './resultText.js'
 import { updateIndex } from './sectionIndex.js'
@@ -39,6 +40,11 @@ Commands:
   list              List the documents with their status and summary
       --path <start>  Only documents whose path starts with this
   check             Check the document headers and the rule files
+  plan new <title>  Create the next numbered plan
+      --branch <name>   The branch its work happens on
+  plan list         List the open plans, and what each one waits for
+  plan archive      Move the merged plans to the done folder
+      --dry-run       Only say what would move
   benchmark         Measure the search against the project's own questions
   hook <name>       What Claude Code's hooks call: document-saved, after-compact
 
@@ -143,6 +149,7 @@ const COMMANDS = new Map([
   ['search', runSearch],
   ['list', runList],
   ['check', runCheck],
+  ['plan', runPlanCommand],
   ['benchmark', runBenchmarkCommand],
   ['hook', runHookCommand],
 ])
