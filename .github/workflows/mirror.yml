@@ -1,0 +1,39 @@
+name: mirror
+
+# npm is where people install docplan from, and it is published there by hand. This copies each release to
+# GitHub Packages.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  mirror:
+    name: mirror to GitHub Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # The release's tag.
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          registry-url: https://npm.pkg.github.com
+          scope: '@cloverinteractive'
+
+      - name: Check that the tag is the version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+
+      - run: npm ci
+
+      - run: npm test
+
+      # package.json points at npm, and the option wins over it.
+      - run: npm publish --@cloverinteractive:registry=https://npm.pkg.github.com
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

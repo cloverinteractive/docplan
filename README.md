@@ -69,30 +69,22 @@ To measure your own project, write `docplan.questions.json` and run `docplan ben
 
 You need Node 22.13 or later and the `sqlite3` command, 3.33 or later. macOS has it. Linux: `apt install sqlite3`. Windows: `winget install SQLite.SQLite`.
 
-The package is on GitHub Packages, which asks for a token even for public packages:
+To see what it would change in your project, without installing or changing anything there:
 
-1. On GitHub, create a [personal access token (classic)](https://github.com/settings/tokens) with only the `read:packages` scope.
-2. Sign in with your GitHub user name, and the token as the password:
+```sh
+npx @cloverinteractive/docplan init
+```
 
-   ```sh
-   npm login --scope=@cloverinteractive --auth-type=legacy --registry=https://npm.pkg.github.com
-   ```
+To set it up:
 
-3. In your project, add this line to `.npmrc`. It holds no secret, so commit it:
-
-   ```ini
-   @cloverinteractive:registry=https://npm.pkg.github.com
-   ```
-
-4. Install it and set up the project:
-
-   ```sh
-   npm install --save-dev @cloverinteractive/docplan
-   npx --no -- docplan init          # shows what it would change
-   npx --no -- docplan init --write  # changes it
-   ```
+```sh
+npm install --save-dev @cloverinteractive/docplan
+npx --no -- docplan init --write
+```
 
 `npx --no --` runs the installed command and never downloads another package with the same name. The examples below leave it out.
+
+Releases are also copied to [GitHub Packages](https://github.com/cloverinteractive/docplan/pkgs/npm/docplan), which asks for a token to install them.
 
 `init` adds:
 
