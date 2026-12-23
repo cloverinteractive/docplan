@@ -34,6 +34,7 @@ Keeps a project's markdown useful to coding agents.
 
 Commands:
   init              Show what setting up docplan here would change
+      --starter       Also add starter rules, for a project that has none
       --write         Change it
   search "<words>"  Print the sections that match best, as path:start-end
       --limit <n>     How many (default ${DEFAULT_LIMIT})
@@ -151,10 +152,13 @@ function runHookCommand({ commandArguments, folder, readInput }: CommandInput): 
 function runInit({ commandArguments, folder }: CommandInput): string {
   const { values } = parseArgs({
     args: [...commandArguments],
-    options: { write: { type: 'boolean', default: false } },
+    options: {
+      starter: { type: 'boolean', default: false },
+      write: { type: 'boolean', default: false },
+    },
   })
 
-  return initProject(folder, values.write)
+  return initProject(folder, { shouldWrite: values.write, hasStarter: values.starter })
 }
 
 const COMMANDS = new Map([

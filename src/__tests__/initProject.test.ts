@@ -147,6 +147,45 @@ describe('docplan init', () => {
     assert.doesNotMatch(text, /\nold\n/)
   })
 
+  it('adds starter rules that pass the check, also after a plain init', (test) => {
+    const root = createProject(test, { 'package.json': '{}' })
+
+    runCommand(['init', '--write'], root)
+
+    assert.match(runCommand(['init', '--starter'], root).output, /docplan init --starter --write/)
+    assert.equal(existsSync(join(root, 'agents')), false)
+    assert.match(runCommand(['init', '--starter', '--write'], root).output, /marked TODO/)
+
+    const rules = readProjectFile(root, 'AGENTS.md')
+
+    assert.match(rules, /agents\/structure\.md[\s\S]*docplan:start[\s\S]*docplan:end/)
+    assert.match(readProjectFile(root, 'agents/testing.md'), /^updated: \d{4}-\d{2}-\d{2}$/m)
+    assert.equal(runCommand(['check'], root).errorOutput, '')
+    assert.match(runCommand(['init', '--write'], root).output, /already set up/)
+  })
+
+  it('keeps a document that has the name of a starter one', (test) => {
+    const document = '---\ntitle: Ours\n---\n# Ours\n'
+    const root = createProject(test, { 'docs/architecture.md': document })
+
+    runCommand(['init', '--starter', '--write'], root)
+
+    assert.equal(readProjectFile(root, 'docs/architecture.md'), document)
+    assert.equal(existsSync(join(root, 'agents/structure.md')), true)
+  })
+
+  it("doesn't mix the starter with rules that are there", (test) => {
+    for (const rulesFile of ['AGENTS.md', 'CLAUDE.md']) {
+      const root = createProject(test, { [rulesFile]: '# My rules\n\nBe kind.\n' })
+      const filesBefore = readAllFiles(root)
+      const result = runCommand(['init', '--starter', '--write'], root)
+
+      assert.equal(result.exitCode, 1)
+      assert.match(result.errorOutput, /has its own rules.*Nothing was written.*guide\.md/)
+      assert.deepEqual(readAllFiles(root), filesBefore)
+    }
+  })
+
   it("writes nothing at all when Claude's settings are broken", (test) => {
     const root = createProject(test, { 'package.json': '{}' })
 

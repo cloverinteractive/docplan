@@ -1,5 +1,5 @@
 {
-  "name": "docplan",
+  "name": "@cloverinteractive/docplan",
   "version": "0.1.0",
   "private": true,
   "description": "Keeps a project's markdown useful to coding agents: section search, document headers and plans.",
@@ -13,12 +13,20 @@
   ],
   "license": "MIT",
   "author": "Enrique Vidal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cloverinteractive/docplan.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "type": "module",
   "bin": {
     "docplan": "dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "templates"
   ],
   "engines": {
     "node": ">=22.13"
