@@ -2,7 +2,24 @@
 
 Keeps a project's markdown useful to coding agents: find the right section instead of loading whole files, record who wrote each document and with which model, and take a plan from draft to archive.
 
-**In development.** It isn't on npm yet. The commands below work; `docplan init`, which sets up a project, comes next.
+**In development.** Everything below works, but it isn't on npm yet.
+
+## Set up a project
+
+```sh
+docplan init          # shows what it would change
+docplan init --write  # changes it
+```
+
+It adds:
+
+- `docplan.config.json`, with the documents it finds
+- two hooks in `.claude/settings.json`, next to the ones you have
+- a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
+
+Run it again after an update: it only changes what is missing or out of date.
+
+It doesn't decide whether your plans go in git. To keep them on your machine, add `docs/plans/` to `.gitignore`.
 
 ## Search
 

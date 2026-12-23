@@ -3,6 +3,7 @@ import { runBenchmark } from './benchmark.js'
 import { findProjectProblems } from './checkProject.js'
 import { DEFAULT_LIMIT, findDocuments, findSections } from './findSections.js'
 import { runHook } from './hooks.js'
+import { initProject } from './initProject.js'
 import { toMatchQuery } from './matchQuery.js'
 import { readPackageVersion } from './packageVersion.js'
 import { runPlanCommand } from './planCommands.js'
@@ -32,6 +33,8 @@ export const HELP_TEXT = `Usage: docplan <command> [options]
 Keeps a project's markdown useful to coding agents.
 
 Commands:
+  init              Show what setting up docplan here would change
+      --write         Change it
   search "<words>"  Print the sections that match best, as path:start-end
       --limit <n>     How many (default ${DEFAULT_LIMIT})
       --path <start>  Only documents whose path starts with this
@@ -145,7 +148,17 @@ function runHookCommand({ commandArguments, folder, readInput }: CommandInput): 
   return runHook(positionals.join(' '), readInput(), folder)
 }
 
+function runInit({ commandArguments, folder }: CommandInput): string {
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: { write: { type: 'boolean', default: false } },
+  })
+
+  return initProject(folder, values.write)
+}
+
 const COMMANDS = new Map([
+  ['init', runInit],
   ['search', runSearch],
   ['list', runList],
   ['check', runCheck],

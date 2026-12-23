@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { toCommandPrefix } from './commandPrefix.js'
 import { findHeaderProblems, findModelProblems } from './documentHeader.js'
 import { isRecord, openProject } from './project.js'
 import type { Project } from './project.js'
@@ -81,10 +82,12 @@ function toRulesReminder({ root, settings }: Project): readonly string[] {
 
 /** After a compaction, reminds Claude to read its rule files again. */
 export function toAfterCompactAnswer({ folder }: HookInput): string {
+  const project = openProject(folder)
+
   const additionalContext = [
     'The conversation was just compacted.',
-    ...toRulesReminder(openProject(folder)),
-    'Find details in the docs with `npx docplan search "<words>"` instead of reading whole files again.',
+    ...toRulesReminder(project),
+    `Find details in the docs with \`${toCommandPrefix(project.root)} search "<words>"\` instead of reading whole files again.`,
   ].join(' ')
 
   return `${JSON.stringify({
