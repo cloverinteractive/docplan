@@ -1,0 +1,129 @@
+---
+title: Rules and docs that agents follow
+summary: How to split rules, write documents and plan work so that coding agents load little and miss less
+agent: Claude Code
+agent_version: 2.1.356
+model: claude-opus-5-6
+updated: 2026-12-22
+---
+
+# Rules and docs that agents follow
+
+What worked while rebuilding a website with coding agents, one plan at a time, together with common good practice. None
+of it was measured, except the search, so treat it as advice to try, not as proof.
+
+**New project?** `docplan init --starter` writes files that follow this guide. **Already have rules?** Go to
+[Splitting the rules you have](#splitting-the-rules-you-have).
+
+## Three layers
+
+Everything an agent reads takes room from the task. Decide when each text is worth it:
+
+| Layer              | What goes in it                            | When it is read                 |
+| ------------------ | ------------------------------------------ | ------------------------------- |
+| `AGENTS.md`        | What applies to every task                 | Every session                   |
+| `agents/`          | The detailed rules for one kind of task    | Whole, before that task         |
+| `docs/`, the plans | How the project works, and what comes next | Searched, one section at a time |
+
+```mermaid
+flowchart LR
+  session[Every session] --> core[AGENTS.md]
+  core -->|the task names it| rules[One file in agents/]
+  core -->|a question comes up| search[docplan search]
+  search --> section[One section of docs/ or a plan]
+```
+
+Rules are read whole because half a rule file is worse than none: an agent can't search for a rule that it doesn't
+know exists. Facts are searched, because the question is known.
+
+## Writing AGENTS.md
+
+- **Keep it short.** `docplan check` fails above 200 lines. When it grows, move the detail to
+  `agents/` instead of squeezing the text.
+- **Give it a "Read before" table.** "Writing or changing a test" tells an agent when to open the file. "Testing
+  guidelines" doesn't.
+- **Repeat only the rules that cost the most to miss.** They are the safety net for the day the agent doesn't open the
+  right file.
+- **Write rules that can be checked.** "Under 200 lines" can be followed. "Keep it clean" can't.
+- **Use MUST for what is never negotiable,** and few of them. When everything is a MUST, nothing is.
+- **Say what needs a person's approval,** such as deploys, deletions and new dependencies.
+- **Say what "done" means,** as a list of results.
+- **Say which one wins** when a rule and the existing code disagree. Agents copy the code they see.
+
+## Splitting rules into agents/
+
+- **One file per kind of task,** not per technology or team. The question is: what is someone about to do?
+- **Split when the readers differ.** If every task that needs one half also needs the other, keep them together.
+- **A good size is one that you would read before starting.** If you would skim it, split it or cut it.
+- **Let tools enforce what they can.** A rule in the linter costs nothing to load and is never forgotten. Delete it
+  from the text.
+- **Add a rule after a mistake, not before.** Write down what went wrong the second time that you correct it.
+- **Give the reason when it isn't obvious.** An agent that knows why can handle the case you didn't write.
+
+Common files: structure, code style, testing, and plans and docs. Then the ones your project needs: interface,
+accessibility, data, security, releases.
+
+## Slicing the work
+
+The same idea applies to the code. When a feature lives in one folder and doesn't reach into others, an agent can
+change it after reading only that folder.
+
+- Put code that changes together in the same place, with its tests.
+- Share code when a second feature needs it, not before.
+- Plan in slices that work from end to end. "The form sends a message" can be checked. "All the types" can't.
+
+## Writing documents that the search finds
+
+- **One topic per section,** under a heading with the words that someone would type.
+- **Make each section make sense alone.** The search returns it without its neighbors.
+- **Say each fact once.** A second copy goes out of date, and competes with the first in the results.
+- **Add `keywords`** for words that people use and the text doesn't, and `synonyms` for the ones that apply everywhere.
+- **Describe how it is now.** Git has the history.
+- **Keep a section called "Why it is this way"** for choices that look like mistakes. Without it, an agent will
+  helpfully undo them.
+
+## Planning with agents
+
+- **One plan is one pull request,** in phases that each leave the project working.
+- **End every phase with "Done when":** a result that you can check without reading the code.
+- **Start each plan in a new session.** The plan says what to read first, so nothing from the last conversation is
+  needed.
+- **Review between phases.** A wrong turn costs one phase instead of the whole plan.
+- **Change the plan when the work proves it wrong,** then go on.
+- **Move lasting facts to `docs/` before you merge,** and archive the plan. Old plans describe a project that no longer
+  exists.
+- **Use `suggested_model`** to run a plan full of decisions with a stronger model, and one that follows a pattern with
+  a faster one.
+
+## When an agent ignores a rule
+
+| What you see                                | What to try                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| It never opened the file                    | Make the "Read before" row match how you describe the task                                                    |
+| It forgot halfway through a long session    | Its context was compacted: ask it to read the file again. In Claude Code, the `after-compact` hook reminds it |
+| It copied older code that breaks the rule   | Fix the old code, or say in the rule that the rule wins                                                       |
+| It followed the words but not the intention | Add the reason and one short example                                                                          |
+| It does this again and again                | Move the rule to a linter, a test or CI                                                                       |
+| It says that it is done, and it isn't       | Ask for the output of the checks, not for a summary                                                           |
+
+## Splitting the rules you have
+
+Do it in a branch, and read the result: these files change how every later task is done. Run `docplan init` first, then
+give your agent this:
+
+```text
+Split our AGENTS.md (or CLAUDE.md) into a short core and task files.
+
+1. Read it whole. List every rule with where it should go:
+   - core: applies to every task, or is very costly to miss
+   - agents/<task>.md: only matters for one kind of task
+   - docs/: explains how something works and isn't a rule
+   - tool: our linter, formatter or CI already enforces it, or could
+   - remove: out of date, repeated, or visible in the code
+2. Show me the list and wait for my answer. Don't change the meaning of any rule.
+3. Write the files, each with a docplan header. Add a "Read before" table to the core that links to all of them.
+4. Run docplan check, and tell me which rules you removed.
+```
+
+Then write a few questions in `docplan.questions.json` and run `docplan benchmark`. It shows whether the answers are
+found, and which headings need better words.

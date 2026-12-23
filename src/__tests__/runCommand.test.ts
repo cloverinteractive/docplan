@@ -1,36 +1,175 @@
 import assert from 'node:assert/strict'
+import { existsSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { HELP_TEXT, runCommand } from '../runCommand.js'
+import { createProject, writeProjectFile } from './temporaryProject.js'
+
+const PROJECT_FILES = {
+  'docplan.config.json': '{ "synonyms": [["slider", "carousel"]] }',
+  'README.md': '# Shop\nHow to install it.',
+  'docs/forms.md':
+    '---\ntitle: Forms\nsummary: How forms are sent\nkeywords: questionnaire\n---\n# Forms\nIntro.\n## Sending\nA form goes to the server.',
+  'docs/home.md': "# Home\nIt's the page with the carousel.",
+  'docs/my_notes.md': '# Notes\nThe server is small.',
+  'docs/myXnotes.md': '# Other notes\nThe server is large.',
+  'docs/plans/01-server.md':
+    '---\ntitle: Server\nstatus: ready\nsuggested_model: claude-opus-5-6\n---\n# Sending\nA form goes to the server.',
+  'docs/plans/done/00-old.md': '# Old\nThe archived zebra.',
+}
+
+function readFoundPaths(output: string): readonly string[] {
+  return [...output.matchAll(/^(\S+\.md):\d+-\d+/gm)].map((match) => match[1] ?? '')
+}
 
 describe('runCommand', () => {
   it('shows the help when asked, and when called with nothing', () => {
     const expectedResult = { exitCode: 0, output: HELP_TEXT, errorOutput: '' }
 
-    assert.deepEqual(runCommand(['--help']), expectedResult)
-    assert.deepEqual(runCommand(['-h']), expectedResult)
-    assert.deepEqual(runCommand([]), expectedResult)
+    assert.deepEqual(runCommand(['--help'], tmpdir()), expectedResult)
+    assert.deepEqual(runCommand(['search', '-h'], tmpdir()), expectedResult)
+    assert.deepEqual(runCommand([], tmpdir()), expectedResult)
   })
 
   it('shows the version of the package', () => {
-    const result = runCommand(['--version'])
-
-    assert.equal(result.exitCode, 0)
-    assert.match(result.output, /^\d+\.\d+\.\d+\n$/)
+    assert.match(runCommand(['--version'], tmpdir()).output, /^\d+\.\d+\.\d+\n$/)
   })
 
-  it('fails on an unknown command and names it', () => {
-    const result = runCommand(['serch'])
+  it('fails on an unknown command or option, without a stack trace', () => {
+    const wrongCommand = runCommand(['serch'], tmpdir())
+    const wrongOption = runCommand(['search', 'form', '--colour'], tmpdir())
 
-    assert.equal(result.exitCode, 1)
-    assert.equal(result.output, '')
-    assert.match(result.errorOutput, /Unknown command: serch/)
+    assert.equal(wrongCommand.exitCode, 1)
+    assert.match(wrongCommand.errorOutput, /Unknown command: serch/)
+    assert.equal(wrongOption.exitCode, 1)
+    assert.match(wrongOption.errorOutput, /--colour/)
+    assert.doesNotMatch(wrongOption.errorOutput, /\n\s+at /)
+  })
+})
+
+describe('docplan search', () => {
+  it('prints the lines and headings of the section that matches', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const { output } = runCommand(['search', 'sending', 'form'], root)
+
+    assert.match(output, /^docs\/forms\.md:8-9 {2}Forms > Sending\n/)
   })
 
-  it('fails on an unknown option without a stack trace', () => {
-    const result = runCommand(['--colour'])
+  it('ranks a doc above a plan that matches as well', (test) => {
+    const text = '# Sending\nThe letter goes out.'
 
-    assert.equal(result.exitCode, 1)
-    assert.match(result.errorOutput, /--colour/)
-    assert.doesNotMatch(result.errorOutput, /\n\s+at /)
+    // Indexed after the plan, so it would lose a tie.
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/plans/01.md': text,
+      'docs/z.md': text,
+    })
+
+    assert.deepEqual(readFoundPaths(runCommand(['search', 'letter'], root).output), [
+      'docs/z.md',
+      'docs/plans/01.md',
+    ])
+  })
+
+  it('finds a document by its keywords, and a section by a synonym', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    assert.deepEqual(
+      [...new Set(readFoundPaths(runCommand(['search', 'questionnaire'], root).output))],
+      ['docs/forms.md'],
+    )
+
+    assert.deepEqual(readFoundPaths(runCommand(['search', 'sliders'], root).output), [
+      'docs/home.md',
+    ])
+  })
+
+  it('leaves finished plans out', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    assert.match(runCommand(['search', 'zebra'], root).output, /No section matches "zebra"/)
+  })
+
+  it('takes the path as plain text, not as a pattern', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const { output } = runCommand(['search', 'server', '--path', 'docs/my_'], root)
+
+    assert.deepEqual(readFoundPaths(output), ['docs/my_notes.md'])
+  })
+
+  it('notices a document that was changed, added or removed', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    runCommand(['search', 'server'], root)
+    writeProjectFile(root, 'docs/home.md', '# Home\nNow with a giraffe.')
+
+    assert.deepEqual(readFoundPaths(runCommand(['search', 'giraffe'], root).output), [
+      'docs/home.md',
+    ])
+
+    writeProjectFile(root, 'docs/new.md', '# New\nAn elephant.')
+
+    assert.deepEqual(readFoundPaths(runCommand(['search', 'elephant'], root).output), [
+      'docs/new.md',
+    ])
+
+    rmSync(join(root, 'docs/new.md'))
+    assert.match(runCommand(['search', 'elephant'], root).output, /No section matches/)
+  })
+
+  it('hides its index from git', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    runCommand(['search', 'server'], root)
+    assert.ok(existsSync(join(root, '.docplan', '.gitignore')))
+  })
+
+  it('rejects a wrong limit and an empty question', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    assert.match(runCommand(['search', 'form', '--limit', 'many'], root).errorOutput, /--limit/)
+    assert.match(runCommand(['search', 'what is the'], root).errorOutput, /what to search for/)
+  })
+})
+
+describe('docplan list', () => {
+  it('shows the status, model and summary of the documents under a path', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    assert.equal(
+      runCommand(['list', '--path', 'docs/plans/'], root).output,
+      'docs/plans/01-server.md  [ready, run with claude-opus-5-6]  Server\n',
+    )
+
+    assert.match(runCommand(['list'], root).output, /^docs\/forms\.md {2}How forms are sent$/m)
+  })
+})
+
+describe('docplan benchmark', () => {
+  it('counts the questions whose section was found', (test) => {
+    const questions = [
+      { question: 'sending form', path: 'docs/forms.md', heading: 'Sending' },
+      { question: 'zebra', path: 'docs/home.md', heading: 'Home' },
+    ]
+
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docplan.questions.json': JSON.stringify(questions),
+    })
+
+    const { output } = runCommand(['benchmark'], root)
+
+    assert.match(output, /Found first: 1\/2/)
+    assert.match(output, /Found in the top 5: 1\/2/)
+  })
+
+  it('says how to start when there are no questions', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    assert.match(
+      runCommand(['benchmark'], root).errorOutput,
+      /docplan\.questions\.json doesn't exist/,
+    )
   })
 })

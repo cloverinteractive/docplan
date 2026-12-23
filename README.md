@@ -1,12 +1,266 @@
 # docplan
 
-Keeps a project's markdown useful to coding agents: find the right section instead of loading whole files, record who wrote each document and with which model, and take a plan from draft to archive.
+**Stop paying for context your coding agent doesn't need.**
 
-**In development.** It isn't on npm yet, and only `--help` and `--version` work.
+An agent that needs one paragraph often opens the whole file, and every line it reads takes tokens and room in its context. `docplan` gives it the paragraph: it indexes your project's markdown by section and answers a search with the exact lines to read.
+
+In the project it was built for, finding an answer took **71% fewer tokens** than opening the right file. It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
+
+It runs on your machine: no account, no AI model to download, no npm dependencies, and nothing sent anywhere.
+
+## How it works
+
+```mermaid
+flowchart TD
+  task[An agent gets a task] --> rules[AGENTS.md tells it to search first]
+  rules --> search["docplan search 'contact dialog'"]
+  search --> changed{Did a document change?}
+  changed -->|yes| split[Split docs, rules and open plans at their headings]
+  split --> index[("Index: .docplan/index.db")]
+  changed -->|no| index
+  index --> hits["The 5 best sections, as path:start-end"]
+  hits --> slice[The agent reads only those lines]
+  slice --> enough{Enough?}
+  enough -->|no: other words| search
+  enough -->|yes| work[It does the task]
+```
+
+What the agent sees:
+
+```console
+$ docplan search "contact dialog" --limit 2
+agents/routing.md:38-48  2. Routing and document head > 2.2 The contact dialog
+    ## 2.2 The [contact] [dialog] `/[contact]` is a [dialog] over another page. - Links to it use...
+
+DESIGN.md:151-161  Design > Components > Contact dialog
+    ### [Contact] [dialog] - `725px` at most, white, radius `4px`, shadow `1px 3px 15px 2px rgb(0 0 0...
+```
+
+## What to expect
+
+Measured with `docplan benchmark`, on 16 questions about the 14 documents of one website:
+
+| Question                   | Reading the file  | With docplan     | Saved   |
+| -------------------------- | ----------------- | ---------------- | ------- |
+| "breakpoints"              | 3,324 tokens      | 279 tokens       | 92%     |
+| "how forms are sent"       | 2,032 tokens      | 802 tokens       | 61%     |
+| "form drafts localStorage" | 560 tokens        | 428 tokens       | 24%     |
+| **All 16 questions**       | **32,833 tokens** | **9,444 tokens** | **71%** |
+
+The right section came first for 13 of the 16, and was in the first five for all of them.
+
+- **The longer your documents, the more it saves.** With a few short files, you may not need it.
+- **The instructions it adds to `AGENTS.md` cost about 200 tokens a session.**
+- **These are estimates,** at four characters a token, from one project. They cover finding an answer in the docs, not a whole session with an agent. The comparison assumes that the agent would open the right file at the first try.
+
+To measure your own project, write `docplan.questions.json` and run `docplan benchmark`:
+
+```json
+[
+  {
+    "question": "how forms are sent",
+    "path": "docs/architecture.md",
+    "heading": "Sending the forms"
+  }
+]
+```
+
+## Install
+
+You need Node 22.13 or later and the `sqlite3` command, 3.33 or later. macOS has it. Linux: `apt install sqlite3`. Windows: `winget install SQLite.SQLite`.
+
+The package is on GitHub Packages, which asks for a token even for public packages:
+
+1. On GitHub, create a [personal access token (classic)](https://github.com/settings/tokens) with only the `read:packages` scope.
+2. Sign in with your GitHub user name, and the token as the password:
+
+   ```sh
+   npm login --scope=@cloverinteractive --auth-type=legacy --registry=https://npm.pkg.github.com
+   ```
+
+3. In your project, add this line to `.npmrc`. It holds no secret, so commit it:
+
+   ```ini
+   @cloverinteractive:registry=https://npm.pkg.github.com
+   ```
+
+4. Install it and set up the project:
+
+   ```sh
+   npm install --save-dev @cloverinteractive/docplan
+   npx --no -- docplan init          # shows what it would change
+   npx --no -- docplan init --write  # changes it
+   ```
+
+`npx --no --` runs the installed command and never downloads another package with the same name. The examples below leave it out.
+
+`init` adds:
+
+- `docplan.config.json`, with the documents it finds
+- a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
+- two hooks in `.claude/settings.json`, next to the ones you have
+
+Run it again after an update: it only changes what is missing or out of date.
+
+It doesn't decide whether your plans go in git. To keep them on your machine, add `docs/plans/` to `.gitignore`.
+
+## Starter rules
+
+For a project without rules of its own, `--starter` also adds a set to begin with:
+
+```sh
+docplan init --starter          # shows the files
+docplan init --starter --write  # writes them
+```
+
+| File                       | What it is                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `AGENTS.md`                | The short core: commands, what to read before each task, and what "done" means |
+| `agents/structure.md`      | Where files go, and how features stay independent                              |
+| `agents/code-style.md`     | What a linter can't check                                                      |
+| `agents/testing.md`        | What gets a test, and what a person checks                                     |
+| `agents/plans-and-docs.md` | How to write plans in phases, and documents that the search can find           |
+| `docs/architecture.md`     | How the project works, and the choices not to undo by mistake                  |
+
+They work for any language. Fill in the lines marked TODO, and delete what doesn't apply. It never replaces a file, and stops if you already have rules.
+
+**Already have an `AGENTS.md`?** The [guide](docs/guide.md) says how to split it, with a prompt for your agent, and what we learned about rules that agents follow.
+
+## Which agents it works with
+
+Any agent that can run a command. There is no server or protocol: the agent reads the instructions in `AGENTS.md`, runs `docplan` in its terminal and reads the text it prints.
+
+| Feature                                               | Any agent | Claude Code |
+| ----------------------------------------------------- | --------- | ----------- |
+| `search`, `list`, `check`, `plan`                     | Yes       | Yes         |
+| Instructions in `AGENTS.md`                           | Yes       | Yes         |
+| Told right after saving that a header needs attention | No        | Yes         |
+| Reminded of the rules after its context is compacted  | No        | Yes         |
+
+The last two are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
+
+## Search
+
+```sh
+docplan search "contact form"                   # the best sections, as path:start-end
+docplan search "contact form" --limit 3 --full  # three, printed whole
+docplan list --path docs/plans/                 # every document, with its status and summary
+```
+
+Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well.
+
+A document's header can add words that people search for but the text doesn't use:
+
+```yaml
+---
+title: The contact dialog
+summary: How it opens over another page
+keywords: modal, popup
+---
+```
+
+## The index
+
+One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown is the source of truth: delete the index whenever you like, and the next search builds it again.
+
+```mermaid
+erDiagram
+  documents ||--o{ sections : "path"
+  documents {
+    text path PK
+    text title
+    text summary
+    text status "plans: draft to built"
+    text suggested_model "the model to run a plan with"
+  }
+  sections {
+    text path "searched"
+    text heading "searched, counts most"
+    text body "searched"
+    text keywords "searched, from the header"
+    text trail "Design > Layout > Breakpoints"
+    int start_line
+    int end_line
+  }
+```
+
+- `documents` has one row per file, from its header. `docplan list` reads it.
+- `sections` has one row per heading, in a full-text table (FTS5). `docplan search` reads it, and `start_line` and `end_line` are the lines the agent opens.
+
+## Plans
+
+A plan is a markdown file that says what will be built, in which phases, and how to know that each one is done.
+
+```sh
+docplan plan new "Contact form" --branch features/contact  # docs/plans/01-contact-form.md
+docplan plan list                                          # the open ones, and what each waits for
+docplan plan archive                                       # moves the merged ones to docs/plans/done/
+```
+
+```mermaid
+flowchart TD
+  new[docplan plan new] --> draft
+  subgraph open["docs/plans/: open, and searched"]
+    draft --> ready --> progress[in-progress] --> built
+  end
+  built --> archive[docplan plan archive reads the git history]
+  archive --> merged{Is the work on a main branch?}
+  merged -->|not yet| built
+  merged -->|yes| done["docs/plans/done/: kept, and no longer searched"]
+```
+
+You or the agent set the status in the plan's header. Archiving keeps finished plans out of the search, so old decisions don't compete with the current docs. Run it by hand or from a git hook, such as `post-merge`.
+
+`plan new` fills in what it can know. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
+
+These header fields drive the rest:
+
+| Field        | Example            | What it does                                                                         |
+| ------------ | ------------------ | ------------------------------------------------------------------------------------ |
+| `status`     | `in-progress`      | `draft`, `ready`, `in-progress` or `built`                                           |
+| `depends_on` | `03, 05`           | The plan waits until these are archived                                              |
+| `pr`         | `23`               | Archived once a commit on a main branch ends in `(#23)`, or merges that pull request |
+| `branch`     | `features/contact` | Archived once a merge commit names the branch and the status is `built`              |
+| `task`       | `ABC-12`           | The same, with a task id in a commit's subject. Several are separated by commas      |
+
+A squash merge doesn't name its branch, so a plan merged that way needs its `pr`. With a `pr`, the status doesn't matter.
+
+## Checks
+
+`docplan check` fails, with one line per problem, when:
+
+- a document's header is missing a field, or a plan has an unknown status
+- `AGENTS.md` is too long, doesn't link to one of the rule files in `agents/`, or links to one that doesn't exist
+
+Run it before a commit or in CI.
+
+## Claude Code hooks
+
+| Hook                          | When                             | What it does                                                                        |
+| ----------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
+| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that it names a model that isn't in use |
+| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again                                         |
+
+The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
+
+## Settings
+
+Optional, in `docplan.config.json` at the root of the project:
+
+| Setting          | Default                                                              | What it is                                                       |
+| ---------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `files`          | `["README.md"]`                                                      | Single documents to index                                        |
+| `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                                |
+| `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched  |
+| `mainBranches`   | `["main", "master"]`                                                 | Where finished work is merged. One that doesn't exist is skipped |
+| `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`      |
+| `questionsFile`  | `docplan.questions.json`                                             | The questions of `docplan benchmark`                             |
+| `documentFields` | `["title", "summary", "agent", "agent_version", "model", "updated"]` | The header fields every document must have                       |
+| `planFields`     | `["status", "branch", "suggested_model"]`                            | The ones a plan must have as well                                |
+| `withoutHeader`  | `["README.md"]`                                                      | Documents that need no header                                    |
+| `rules`          | `[{ "core": "AGENTS.md", "folder": "agents", "maxLines": 200 }]`     | The rule files; a monorepo can have several sets                 |
 
 ## Development
-
-Needs Node 22.13 or later.
 
 ```sh
 npm install
@@ -20,6 +274,8 @@ node dist/bin.js --help
 | `npm run typecheck`    | Checks the types            |
 | `npm run lint`         | Checks the code             |
 | `npm run format:check` | Checks the format           |
+
+It is written in TypeScript and published as plain JavaScript, so using it needs no TypeScript.
 
 ## License
 

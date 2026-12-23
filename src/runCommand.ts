@@ -1,5 +1,15 @@
 import { parseArgs } from 'node:util'
+import { runBenchmark } from './benchmark.js'
+import { findProjectProblems } from './checkProject.js'
+import { DEFAULT_LIMIT, findDocuments, findSections } from './findSections.js'
+import { runHook } from './hooks.js'
+import { initProject } from './initProject.js'
+import { toMatchQuery } from './matchQuery.js'
 import { readPackageVersion } from './packageVersion.js'
+import { runPlanCommand } from './planCommands.js'
+import { openProject } from './project.js'
+import { toDocumentText, toHitText } from './resultText.js'
+import { updateIndex } from './sectionIndex.js'
 
 export type CommandResult = {
   readonly exitCode: 0 | 1
@@ -7,54 +17,200 @@ export type CommandResult = {
   readonly errorOutput: string
 }
 
-export const HELP_TEXT = `Usage: docplan [options]
+export type CommandSurroundings = {
+  /** Where the command runs: the project is looked up from here. */
+  readonly folder: string
+  /** What was piped in. Read only by the hooks, since reading waits for it to end. */
+  readonly readInput: () => string
+}
+
+type CommandInput = CommandSurroundings & {
+  readonly commandArguments: readonly string[]
+}
+
+export const HELP_TEXT = `Usage: docplan <command> [options]
 
 Keeps a project's markdown useful to coding agents.
+
+Commands:
+  init              Show what setting up docplan here would change
+      --starter       Also add starter rules, for a project that has none
+      --write         Change it
+  search "<words>"  Print the sections that match best, as path:start-end
+      --limit <n>     How many (default ${DEFAULT_LIMIT})
+      --path <start>  Only documents whose path starts with this
+      --full          Print each section whole
+      --rebuild       Build the index again first
+  list              List the documents with their status and summary
+      --path <start>  Only documents whose path starts with this
+  check             Check the document headers and the rule files
+  plan new <title>  Create the next numbered plan
+      --branch <name>   The branch its work happens on
+  plan list         List the open plans, and what each one waits for
+  plan archive      Move the merged plans to the done folder
+      --dry-run       Only say what would move
+  benchmark         Measure the search against the project's own questions
+  hook <name>       What Claude Code's hooks call: document-saved, after-compact
 
 Options:
   -h, --help     Show this help
   -v, --version  Show the version
 `
 
-function toSuccess(output: string): CommandResult {
-  return { exitCode: 0, output, errorOutput: '' }
+const WHOLE_NUMBER_PATTERN = /^[1-9]\d*$/
+
+function toPathPrefix(path: string): string {
+  return path.replaceAll('\\', '/').replace(/^\.\//, '')
 }
 
-function toFailure(message: string): CommandResult {
-  return {
-    exitCode: 1,
-    output: '',
-    errorOutput: `${message}\nRun docplan --help to see the usage.\n`,
-  }
-}
-
-function readArguments(commandArguments: readonly string[]) {
-  return parseArgs({
+function runSearch({ commandArguments, folder }: CommandInput): string {
+  const { values, positionals } = parseArgs({
     args: [...commandArguments],
     allowPositionals: true,
     options: {
-      help: { type: 'boolean', short: 'h', default: false },
-      version: { type: 'boolean', short: 'v', default: false },
+      limit: { type: 'string', default: String(DEFAULT_LIMIT) },
+      path: { type: 'string', default: '' },
+      full: { type: 'boolean', default: false },
+      rebuild: { type: 'boolean', default: false },
     },
   })
+
+  if (!WHOLE_NUMBER_PATTERN.test(values.limit)) {
+    throw new Error(`--limit must be a whole number above 0, not "${values.limit}".`)
+  }
+
+  const project = openProject(folder)
+  const question = positionals.join(' ')
+  const matchQuery = toMatchQuery(question, project.settings.synonyms)
+
+  if (matchQuery.length === 0) {
+    throw new Error('Say what to search for, with names and nouns: docplan search "contact form".')
+  }
+
+  updateIndex(project, values.rebuild)
+
+  const hits = findSections(project, {
+    matchQuery,
+    limit: Number(values.limit),
+    pathPrefix: toPathPrefix(values.path),
+  })
+
+  return hits.length === 0
+    ? `No section matches "${question}". Try fewer or other words.\n`
+    : hits.map((hit) => toHitText(hit, values.full)).join('\n')
+}
+
+function runList({ commandArguments, folder }: CommandInput): string {
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: { path: { type: 'string', default: '' } },
+  })
+
+  const project = openProject(folder)
+
+  updateIndex(project)
+
+  return findDocuments(project, toPathPrefix(values.path))
+    .map((document) => toDocumentText(document))
+    .join('')
+}
+
+function runBenchmarkCommand({ commandArguments, folder }: CommandInput): string {
+  parseArgs({ args: [...commandArguments], options: {} })
+
+  const project = openProject(folder)
+
+  updateIndex(project)
+
+  return runBenchmark(project)
+}
+
+function runCheck({ commandArguments, folder }: CommandInput): string {
+  parseArgs({ args: [...commandArguments], options: {} })
+
+  const problems = findProjectProblems(openProject(folder))
+
+  if (problems.length > 0) {
+    const problemList = problems.map((problem) => `- ${problem}`).join('\n')
+
+    throw new Error(`Rule files and docs need attention:\n${problemList}`)
+  }
+
+  return 'Rule files and docs are in order.\n'
+}
+
+function runHookCommand({ commandArguments, folder, readInput }: CommandInput): string {
+  const { positionals } = parseArgs({
+    args: [...commandArguments],
+    allowPositionals: true,
+    options: {},
+  })
+
+  return runHook(positionals.join(' '), readInput(), folder)
+}
+
+function runInit({ commandArguments, folder }: CommandInput): string {
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: {
+      starter: { type: 'boolean', default: false },
+      write: { type: 'boolean', default: false },
+    },
+  })
+
+  return initProject(folder, { shouldWrite: values.write, hasStarter: values.starter })
+}
+
+const COMMANDS = new Map([
+  ['init', runInit],
+  ['search', runSearch],
+  ['list', runList],
+  ['check', runCheck],
+  ['plan', runPlanCommand],
+  ['benchmark', runBenchmarkCommand],
+  ['hook', runHookCommand],
+])
+
+function hasOption(commandArguments: readonly string[], names: readonly string[]): boolean {
+  return commandArguments.some((argument) => names.includes(argument))
+}
+
+function readOutput(allArguments: readonly string[], surroundings: CommandSurroundings): string {
+  const [commandName, ...commandArguments] = allArguments
+
+  if (commandName === undefined || hasOption(allArguments, ['--help', '-h'])) {
+    return HELP_TEXT
+  }
+
+  if (commandName === '--version' || commandName === '-v') {
+    return `${readPackageVersion()}\n`
+  }
+
+  const command = COMMANDS.get(commandName)
+
+  if (command === undefined) {
+    const kind = commandName.startsWith('-') ? 'option' : 'command'
+
+    throw new Error(`Unknown ${kind}: ${commandName}. Run docplan --help to see the usage.`)
+  }
+
+  return command({ commandArguments, ...surroundings })
 }
 
 /** Runs one docplan command. Prints nothing: the caller writes the result. */
-export function runCommand(commandArguments: readonly string[]): CommandResult {
+export function runCommand(
+  allArguments: readonly string[],
+  folder: string,
+  readInput: () => string = () => '',
+): CommandResult {
   try {
-    const { values, positionals } = readArguments(commandArguments)
-    const [commandName] = positionals
+    const output = readOutput(allArguments, { folder, readInput })
 
-    if (values.version) {
-      return toSuccess(`${readPackageVersion()}\n`)
-    }
-
-    if (commandName !== undefined && !values.help) {
-      return toFailure(`Unknown command: ${commandName}`)
-    }
-
-    return toSuccess(HELP_TEXT)
+    return { exitCode: 0, output, errorOutput: '' }
   } catch (error) {
-    return toFailure(error instanceof Error ? error.message : String(error))
+    // A person or an agent reads this: say what to do, without a stack trace.
+    const message = error instanceof Error ? error.message : String(error)
+
+    return { exitCode: 1, output: '', errorOutput: `${message}\n` }
   }
 }

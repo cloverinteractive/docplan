@@ -46,6 +46,6 @@ jobs:
         run: |
           npm pack --pack-destination "$RUNNER_TEMP"
           cd "$RUNNER_TEMP"
-          npm install --global ./docplan-*.tgz
+          npm install --global ./cloverinteractive-docplan-*.tgz
           docplan --version
           docplan --help

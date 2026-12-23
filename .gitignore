@@ -9,7 +9,7 @@ dist
 docs/plans/
 
 # Section index built from the markdown; rebuilt on demand
-.context/
+.docplan/
 
 # Claude Code: personal settings
 .claude/settings.local.json
