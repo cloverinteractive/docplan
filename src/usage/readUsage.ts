@@ -2,7 +2,7 @@
 
 import { existsSync } from 'node:fs'
 import type { Project } from '../shared/project.js'
-import { readRows, toSqlString } from '../shared/sqlite.js'
+import { readRows } from '../shared/sqlite.js'
 import { toUsagePath } from './usageRecord.js'
 
 type Use = {
@@ -67,17 +67,19 @@ export function readUsage(project: Project, since: string): RecordedUsage {
   }
 
   // Dates in this format sort as text.
-  const condition = `WHERE happened_at >= ${toSqlString(since)} ORDER BY happened_at, id;`
+  const condition = 'WHERE happened_at >= :since ORDER BY happened_at, id;'
 
   // The columns of each query.
   const searchRows = readRows(
     usagePath,
     `SELECT ${USE_COLUMNS}, question, is_full AS isFull, hits, output_tokens AS outputTokens FROM searches ${condition}`,
+    { since },
   ) as readonly SearchRow[]
 
   const readRowList = readRows(
     usagePath,
     `SELECT ${USE_COLUMNS}, path, start_line AS startLine, end_line AS endLine, is_whole AS isWhole, read_tokens AS readTokens, whole_tokens AS wholeTokens FROM document_reads ${condition}`,
+    { since },
   ) as readonly ReadRow[]
 
   return {

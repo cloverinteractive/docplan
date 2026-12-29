@@ -8,7 +8,8 @@ import type { Project } from '../shared/project.js'
 import { readHeader, splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 import { findSources } from '../shared/sources.js'
-import { runSqlite, toSqlString } from '../shared/sqlite.js'
+import { readRows, writeRows } from '../shared/sqlite.js'
+import type { SqlStatement } from '../shared/sqlite.js'
 import { findCodeNameWords } from './codeNames.js'
 
 const INDEX_FILE = 'index.db'
@@ -53,27 +54,28 @@ export function toIndexPath(root: string): string {
   return join(root, LOCAL_FOLDER, INDEX_FILE)
 }
 
-function toSectionInsert(section: Section, keywords: string): string {
-  const values = [
-    toSqlString(section.path),
-    toSqlString(section.heading),
-    toSqlString(section.body),
-    toSqlString(keywords),
-    toSqlString(findCodeNameWords(section.body)),
-    toSqlString(section.trail),
-    section.startLine,
-    section.endLine,
-  ]
-
-  return `INSERT INTO sections VALUES (${values.join(', ')});`
+function toInsert(table: string, values: SqlStatement['values']): SqlStatement {
+  return { sql: `INSERT INTO ${table} VALUES (${values.map(() => '?').join(', ')});`, values }
 }
 
-function toDocumentInserts({ path, text }: SourceDocument): readonly string[] {
+function toSectionInsert(section: Section, keywords: string): SqlStatement {
+  return toInsert('sections', [
+    section.path,
+    section.heading,
+    section.body,
+    keywords,
+    findCodeNameWords(section.body),
+    section.trail,
+    section.startLine,
+    section.endLine,
+  ])
+}
+
+function toDocumentInserts({ path, text }: SourceDocument): readonly SqlStatement[] {
   const header = readHeader(text)
-  const values = [path, ...DOCUMENT_FIELDS.map((field) => header[field] ?? '')]
 
   return [
-    `INSERT INTO documents VALUES (${values.map((value) => toSqlString(value)).join(', ')});`,
+    toInsert('documents', [path, ...DOCUMENT_FIELDS.map((field) => header[field] ?? '')]),
     ...splitMarkdown(text, path).map((section) => toSectionInsert(section, header.keywords ?? '')),
   ]
 }
@@ -94,13 +96,12 @@ export function buildIndex(project: Project): void {
   }))
 
   const inserts = documents.flatMap((document) => toDocumentInserts(document))
-  const sql = [SCHEMA_SQL, 'BEGIN;', ...inserts, 'COMMIT;'].join('\n')
 
   createLocalFolder(project.root)
   rmSync(temporaryPath, { force: true })
 
   try {
-    runSqlite(temporaryPath, sql)
+    writeRows(temporaryPath, SCHEMA_SQL, inserts)
     // Dated from before the sources were read, so one that is saved during the build counts as newer.
     utimesSync(temporaryPath, startTime, startTime)
     renameSync(temporaryPath, indexPath)
@@ -128,17 +129,20 @@ export function isIndexStale(project: Project): boolean {
     return true
   }
 
-  // The version comes first, on a line of its own, and then the paths.
-  const [indexVersion] = runSqlite(indexPath, 'PRAGMA user_version;').split('\n')
+  // The version first: an index from another one may have no documents table.
+  const [versionRow] = readRows(indexPath, 'PRAGMA user_version;') as readonly {
+    readonly user_version: number
+  }[]
 
-  if (indexVersion?.trim() !== String(INDEX_VERSION)) {
+  if (versionRow?.user_version !== INDEX_VERSION) {
     return true
   }
 
-  const indexedPaths = runSqlite(indexPath, 'SELECT path FROM documents;')
-    .split(/\r?\n/)
-    .filter((path) => path.length > 0)
-    .toSorted()
+  const pathRows = readRows(indexPath, 'SELECT path FROM documents;') as readonly {
+    readonly path: string
+  }[]
+
+  const indexedPaths = pathRows.map(({ path }) => path).toSorted()
 
   return indexedPaths.join('\n') !== sources.join('\n')
 }

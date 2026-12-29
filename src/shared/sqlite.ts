@@ -1,63 +1,116 @@
-// The only module that talks to SQLite, through its sqlite3 command.
+// The only module that talks to SQLite, through the one that comes with Node.
 
-import { spawnSync } from 'node:child_process'
-import { devNull } from 'node:os'
+import type { DatabaseSync } from 'node:sqlite'
 
-const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 const MISSING_FTS5_ERROR = 'no such module: fts5'
+const EXPERIMENTAL_WARNING = 'SQLite is an experimental feature'
+const NODE_HINT = 'Use Node 22.16 or later: the ones from nodejs.org have it.'
 
-// -init: skip the user's ~/.sqliterc, which can change how results are printed.
-const BASE_OPTIONS = ['-batch', '-bail', '-init', devNull]
+// Two sessions can write at the same time: the second one waits.
+const WAIT_MILLISECONDS = 2000
 
-const INSTALL_HINT = [
-  'Install SQLite 3.33 or later with FTS5 and put sqlite3 on the PATH:',
-  'macOS ships it (/usr/bin/sqlite3);',
-  'Windows: `winget install SQLite.SQLite`;',
-  'Linux: the sqlite3 package (Debian and Ubuntu: `apt install sqlite3`).',
-].join(' ')
+export type SqlValue = string | number
 
-/** Quotes a value as an SQL string literal. SQLite would cut the text at a NUL character. */
-export function toSqlString(value: string): string {
-  return `'${value.replaceAll('\0', '').replaceAll("'", "''")}'`
+export type SqlStatement = {
+  readonly sql: string
+  /** One for each "?", in order. */
+  readonly values: readonly SqlValue[]
 }
 
-/** Runs SQL and returns what sqlite3 prints. */
-export function runSqlite(
+type SqliteModule = { readonly DatabaseSync: typeof DatabaseSync }
+
+function readSqliteModule(): SqliteModule | undefined {
+  return process.getBuiltinModule('node:sqlite')
+}
+
+/**
+ * Loads SQLite without the warning that Node 22 prints for it: agents read it as part of the answer. Any
+ * other warning still shows. An import would load it before the warning can be stopped.
+ */
+function loadSqlite(): SqliteModule {
+  const emitWarning = process.emitWarning.bind(process)
+
+  process.emitWarning = (warning: string | Error, ...options: readonly unknown[]) => {
+    if (!String(warning).startsWith(EXPERIMENTAL_WARNING)) {
+      Reflect.apply(emitWarning, undefined, [warning, ...options])
+    }
+  }
+
+  try {
+    const sqlite = readSqliteModule()
+
+    if (sqlite === undefined) {
+      throw new Error(`This Node has no SQLite. ${NODE_HINT}`)
+    }
+
+    return sqlite
+  } finally {
+    process.emitWarning = emitWarning
+  }
+}
+
+/** Opens the database, creating it when it doesn't exist, and always closes it. */
+function useDatabase<Result>(
+  databasePath: string,
+  toResult: (database: DatabaseSync) => Result,
+): Result {
+  const sqlite = loadSqlite()
+  const database = new sqlite.DatabaseSync(databasePath)
+
+  try {
+    database.exec(`PRAGMA busy_timeout = ${WAIT_MILLISECONDS};`)
+
+    return toResult(database)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes(MISSING_FTS5_ERROR)) {
+      throw new Error(`This Node has no full-text search (FTS5). ${NODE_HINT}`, { cause: error })
+    }
+
+    throw error
+  } finally {
+    database.close()
+  }
+}
+
+/** Runs the schema and then every statement, all of them or none. */
+export function writeRows(
+  databasePath: string,
+  schemaSql: string,
+  statements: readonly SqlStatement[],
+): void {
+  useDatabase(databasePath, (database) => {
+    // IMMEDIATE takes the lock now. Taken later, halfway through, SQLite fails instead of waiting.
+    // Closing the database after an error undoes what was written.
+    database.exec('BEGIN IMMEDIATE;')
+    database.exec(schemaSql)
+
+    const preparedStatements = new Map(
+      [...new Set(statements.map(({ sql }) => sql))].map((sql) => [sql, database.prepare(sql)]),
+    )
+
+    for (const { sql, values } of statements) {
+      preparedStatements.get(sql)?.run(...values)
+    }
+
+    database.exec('COMMIT;')
+  })
+}
+
+/**
+ * Runs a query and returns its rows. The caller names the row's type after the query's columns.
+ *
+ * @param values by name: "path" for ":path" in the query
+ */
+export function readRows(
   databasePath: string,
   sql: string,
-  options: readonly string[] = [],
-): string {
-  const result = spawnSync('sqlite3', [...BASE_OPTIONS, ...options, databasePath], {
-    input: sql,
-    encoding: 'utf8',
-    maxBuffer: MAX_OUTPUT_BYTES,
-  })
-
-  if (result.error && 'code' in result.error && result.error.code === 'ENOENT') {
-    throw new Error(`sqlite3 was not found on the PATH. ${INSTALL_HINT}`)
-  }
-
-  // Before result.error: sqlite3 can stop at the error before reading all its input, which also fails
-  // the write to it (EPIPE).
-  if (result.stderr.includes(MISSING_FTS5_ERROR)) {
-    throw new Error(`This sqlite3 has no full-text search (FTS5). ${INSTALL_HINT}`)
-  }
-
-  if (result.error) {
-    throw new Error(`sqlite3 could not run: ${result.error.message}`)
-  }
-
-  if (result.status !== 0) {
-    throw new Error(`sqlite3 failed: ${result.stderr.trim()}`)
-  }
-
-  return result.stdout
-}
-
-/** Runs a query and returns its rows. The caller names the row's type after the query's columns. */
-export function readRows(databasePath: string, sql: string): readonly unknown[] {
-  const output = runSqlite(databasePath, sql, ['-json'])
-  const rows: unknown = output.trim().length > 0 ? JSON.parse(output) : []
-
-  return Array.isArray(rows) ? rows : []
+  values: Readonly<Record<string, SqlValue>> = {},
+): readonly unknown[] {
+  return useDatabase(databasePath, (database) =>
+    // SQLite's rows have no prototype. These are plain objects.
+    database
+      .prepare(sql)
+      .all(values)
+      .map((row) => ({ ...row })),
+  )
 }

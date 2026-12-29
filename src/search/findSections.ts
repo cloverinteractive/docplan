@@ -3,7 +3,7 @@
 import { PR_SUFFIX } from '../shared/documentHeader.js'
 import type { Project } from '../shared/project.js'
 import { MARKDOWN_EXTENSION } from '../shared/sources.js'
-import { readRows, toSqlString } from '../shared/sqlite.js'
+import { readRows } from '../shared/sqlite.js'
 import { toIndexPath } from './sectionIndex.js'
 
 export const DEFAULT_LIMIT = 5
@@ -48,12 +48,9 @@ export type IndexedDocument = {
   readonly suggestedModel: string
 }
 
-/** Not LIKE, which reads "_" and "%" in a path as wildcards. */
-function toPathCondition(pathPrefix: string): string {
-  const prefix = toSqlString(pathPrefix)
-
-  return `substr(path, 1, length(${prefix})) = ${prefix}`
-}
+// Whether a path starts with a value of the query. Not LIKE, which reads "_" and "%" as wildcards.
+const PATH_CONDITION = 'substr(path, 1, length(:pathPrefix)) = :pathPrefix'
+const PLAN_CONDITION = 'substr(path, 1, length(:plansPrefix)) = :plansPrefix'
 
 /**
  * The sections that match, best first. An open plan repeats the words of what it builds in every section,
@@ -61,7 +58,6 @@ function toPathCondition(pathPrefix: string): string {
  */
 export function findSections(project: Project, options: SearchOptions): readonly SectionHit[] {
   const { plansFolder } = project.settings
-  const isPlan = toPathCondition(`${plansFolder}/`)
   const isSearchingPlans = options.pathPrefix.startsWith(plansFolder)
 
   // The inner LIMIT keeps every row. It makes SQLite finish that query first: bm25 and snippet don't
@@ -72,16 +68,16 @@ export function findSections(project: Project, options: SearchOptions): readonly
 WITH matches AS (
   SELECT path, trail, start_line AS startLine, end_line AS endLine,
     snippet(sections, ${BODY_COLUMN}, '[', ']', '...', ${SNIPPET_TOKENS}) AS snippet, body,
-    ${isPlan} AS isPlan,
-    bm25(sections, ${COLUMN_WEIGHTS}) * (CASE WHEN ${isPlan} THEN ${PLAN_SCORE_FACTOR} ELSE 1 END) AS score
+    ${PLAN_CONDITION} AS isPlan,
+    bm25(sections, ${COLUMN_WEIGHTS}) * (CASE WHEN ${PLAN_CONDITION} THEN ${PLAN_SCORE_FACTOR} ELSE 1 END) AS score
   FROM sections
-  WHERE sections MATCH ${toSqlString(options.matchQuery)} AND ${toPathCondition(options.pathPrefix)}
+  WHERE sections MATCH :matchQuery AND ${PATH_CONDITION}
   ORDER BY score
   LIMIT -1
 ),
 ranked AS (
   SELECT *, row_number() OVER (
-    PARTITION BY replace(path, ${toSqlString(PR_SUFFIX)}, ${toSqlString(MARKDOWN_EXTENSION)})
+    PARTITION BY replace(path, :prSuffix, :markdownExtension)
     ORDER BY score
   ) AS planRank
   FROM matches
@@ -89,7 +85,13 @@ ranked AS (
 SELECT path, trail, startLine, endLine, snippet, body
 FROM ranked
 ORDER BY ${isSearchingPlans ? '' : '(isPlan AND planRank > 1), '}score
-LIMIT ${options.limit};`,
+LIMIT :limit;`,
+    {
+      ...options,
+      plansPrefix: `${plansFolder}/`,
+      prSuffix: PR_SUFFIX,
+      markdownExtension: MARKDOWN_EXTENSION,
+    },
   )
 
   // The columns of the query above.
@@ -102,8 +104,9 @@ export function findDocuments(project: Project, pathPrefix: string): readonly In
     `
 SELECT path, title, summary, status, suggested_model AS suggestedModel
 FROM documents
-WHERE ${toPathCondition(pathPrefix)}
+WHERE ${PATH_CONDITION}
 ORDER BY path;`,
+    { pathPrefix },
   )
 
   // The columns of the query above.

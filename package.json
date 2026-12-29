@@ -37,7 +37,7 @@
     "templates"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.16"
   },
   "scripts": {
     "clean": "node -e \"for (const folder of ['dist', '.test-build']) fs.rmSync(folder, { recursive: true, force: true })\"",

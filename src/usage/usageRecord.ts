@@ -11,15 +11,12 @@ import type { SectionHit } from '../search/findSections.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
 import type { Project } from '../shared/project.js'
-import { runSqlite, toSqlString } from '../shared/sqlite.js'
+import { writeRows } from '../shared/sqlite.js'
+import type { SqlValue } from '../shared/sqlite.js'
 
 const USAGE_FILE = 'usage.db'
 
-// Two sessions can write at the same time: the second one waits.
-const WAIT_MILLISECONDS = 2000
-
 const SCHEMA_SQL = `
-PRAGMA busy_timeout = ${WAIT_MILLISECONDS};
 CREATE TABLE IF NOT EXISTS searches (
   id INTEGER PRIMARY KEY,
   happened_at TEXT NOT NULL,
@@ -94,30 +91,27 @@ function findCurrentPlan(project: Project): Plan | undefined {
   )
 }
 
-function addRow(
-  project: Project,
-  table: string,
-  row: Readonly<Record<string, string | number>>,
-): void {
+function addRow(project: Project, table: string, row: Readonly<Record<string, SqlValue>>): void {
   const plan = findCurrentPlan(project)
 
-  const fullRow = {
+  const fullRow: Readonly<Record<string, SqlValue>> = {
     happened_at: new Date().toISOString(),
     plan: plan?.name ?? '',
     plan_status: plan?.status ?? '',
     ...row,
   }
 
-  const values = Object.values(fullRow).map((value) =>
-    typeof value === 'number' ? String(value) : toSqlString(value),
-  )
+  const columns = Object.keys(fullRow)
+  const placeholders = columns.map(() => '?').join(', ')
 
   createLocalFolder(project.root)
 
-  runSqlite(
-    toUsagePath(project.root),
-    `${SCHEMA_SQL}INSERT INTO ${table} (${Object.keys(fullRow).join(', ')}) VALUES (${values.join(', ')});`,
-  )
+  writeRows(toUsagePath(project.root), SCHEMA_SQL, [
+    {
+      sql: `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders});`,
+      values: Object.values(fullRow),
+    },
+  ])
 }
 
 /** Never fails: a search must answer even when its use can't be written down. */

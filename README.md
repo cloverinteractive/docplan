@@ -81,7 +81,7 @@ When a question misses, it shows what came first instead. Read it before you bla
 
 ## Install
 
-You need Node 22.13 or later and the `sqlite3` command, 3.33 or later. macOS has it. Linux: `apt install sqlite3`. Windows: `winget install SQLite.SQLite`.
+You need Node 22.16 or later, and nothing else. The search uses the SQLite that comes with Node: earlier versions have it without full-text search.
 
 To see what it would change in your project, without installing or changing anything there:
 

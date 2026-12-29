@@ -14,14 +14,27 @@ permissions:
 
 jobs:
   ci:
-    name: ci (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: ci (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}-latest
     timeout-minutes: 10
 
+    # The same shell on Windows.
+    defaults:
+      run:
+        shell: bash
+
     strategy:
+      # One system that fails doesn't hide the others.
+      fail-fast: false
       matrix:
+        os: [ubuntu]
         # The oldest version that works (package.json, engines) and the newer LTS lines.
-        node: ['22.13', '24', '26']
+        node: ['22.16', '24', '26']
+        include:
+          - { os: windows, node: '22.16' }
+          - { os: windows, node: '26' }
+          - { os: macos, node: '22.16' }
+          - { os: macos, node: '26' }
 
     steps:
       - uses: actions/checkout@v7
