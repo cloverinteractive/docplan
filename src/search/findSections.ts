@@ -3,8 +3,7 @@
 import { PR_SUFFIX } from '../shared/documentHeader.js'
 import type { Project } from '../shared/project.js'
 import { MARKDOWN_EXTENSION } from '../shared/sources.js'
-import { readRows } from '../shared/sqlite.js'
-import { toIndexPath } from './sectionIndex.js'
+import { readIndex } from './sectionIndex.js'
 
 export const DEFAULT_LIMIT = 5
 
@@ -62,8 +61,8 @@ export function findSections(project: Project, options: SearchOptions): readonly
 
   // The inner LIMIT keeps every row. It makes SQLite finish that query first: bm25 and snippet don't
   // work in one that also numbers its rows.
-  const rows = readRows(
-    toIndexPath(project.root),
+  const rows = readIndex(
+    project,
     `
 WITH matches AS (
   SELECT path, trail, start_line AS startLine, end_line AS endLine,
@@ -99,8 +98,8 @@ LIMIT :limit;`,
 }
 
 export function findDocuments(project: Project, pathPrefix: string): readonly IndexedDocument[] {
-  const rows = readRows(
-    toIndexPath(project.root),
+  const rows = readIndex(
+    project,
     `
 SELECT path, title, summary, status, suggested_model AS suggestedModel
 FROM documents

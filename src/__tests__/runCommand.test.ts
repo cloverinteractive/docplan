@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { HELP_TEXT, runCommand } from '../runCommand.js'
 import { createProject, writeProjectFile } from '../shared/__tests__/temporaryProject.js'
+import { writeRows } from '../shared/sqlite.js'
 
 const PROJECT_FILES = {
   'docplan.config.json': '{ "synonyms": [["slider", "carousel"]] }',
@@ -165,6 +166,29 @@ describe('docplan search', () => {
 
     rmSync(join(root, 'docs/new.md'))
     assert.match(runCommand(['search', 'elephant'], root).output, /No section matches/)
+  })
+
+  it('builds the index for someone who has none, and again when it is damaged', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const indexPath = join(root, '.docplan', 'index.db')
+    const search = () => runCommand(['search', 'sending'], root)
+
+    assert.equal(existsSync(indexPath), false)
+
+    const firstResult = search()
+
+    assert.equal(firstResult.exitCode, 0)
+    assert.match(firstResult.output, /^docs\/forms\.md/)
+
+    writeFileSync(indexPath, 'This is not a database.')
+    assert.deepEqual(search(), firstResult)
+
+    writeFileSync(indexPath, '')
+    assert.deepEqual(search(), firstResult)
+
+    // Everything but the table that a search reads, so it only fails once the search has started.
+    writeRows(indexPath, 'DROP TABLE sections;', [])
+    assert.deepEqual(search(), firstResult)
   })
 
   it('hides its index from git', (test) => {

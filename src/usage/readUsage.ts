@@ -72,8 +72,8 @@ function hasTable(databasePath: string, table: string): boolean {
 export function readUsage(project: Project, since: string): AllRecordedUsage {
   const usagePath = toUsagePath(project.root)
 
-  // SQLite would create the file.
-  if (!existsSync(usagePath)) {
+  // SQLite would create the file. An empty one has no tables yet.
+  if (!existsSync(usagePath) || !hasTable(usagePath, 'searches')) {
     return { searches: [], reads: [], terminalReads: [] }
   }
 

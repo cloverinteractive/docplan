@@ -3,6 +3,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 const MISSING_FTS5_ERROR = 'no such module: fts5'
+const DAMAGED_FILE_PATTERN = /file is not a database|disk image is malformed/
 const EXPERIMENTAL_WARNING = 'SQLite is an experimental feature'
 const NODE_HINT = 'Use Node 22.16 or later: the ones from nodejs.org have it.'
 
@@ -64,6 +65,10 @@ function useDatabase<Result>(
   } catch (error) {
     if (error instanceof Error && error.message.includes(MISSING_FTS5_ERROR)) {
       throw new Error(`This Node has no full-text search (FTS5). ${NODE_HINT}`, { cause: error })
+    }
+
+    if (error instanceof Error && DAMAGED_FILE_PATTERN.test(error.message)) {
+      throw new Error(`${databasePath} is damaged. Delete it to start over.`, { cause: error })
     }
 
     throw error

@@ -9,7 +9,7 @@ import { readHeader, splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 import { findSources } from '../shared/sources.js'
 import { readRows, writeRows } from '../shared/sqlite.js'
-import type { SqlStatement } from '../shared/sqlite.js'
+import type { SqlStatement, SqlValue } from '../shared/sqlite.js'
 import { findCodeNameWords } from './codeNames.js'
 
 const INDEX_FILE = 'index.db'
@@ -110,7 +110,30 @@ export function buildIndex(project: Project): void {
   }
 }
 
-/** Whether the index is missing, from another version, or older than the documents it was built from. */
+/** The documents in the index. Undefined when it's from another version or can't be read. */
+function readIndexedPaths(indexPath: string): readonly string[] | undefined {
+  try {
+    // The version first: an index from another one may have no documents table.
+    const [versionRow] = readRows(indexPath, 'PRAGMA user_version;') as readonly {
+      readonly user_version: number
+    }[]
+
+    if (versionRow?.user_version !== INDEX_VERSION) {
+      return undefined
+    }
+
+    const pathRows = readRows(indexPath, 'SELECT path FROM documents;') as readonly {
+      readonly path: string
+    }[]
+
+    return pathRows.map(({ path }) => path).toSorted()
+  } catch {
+    // Such as a damaged file. Building the index again fixes it, or fails with the real reason.
+    return undefined
+  }
+}
+
+/** Whether the index is missing, damaged, from another version, or older than its documents. */
 export function isIndexStale(project: Project): boolean {
   const indexPath = toIndexPath(project.root)
 
@@ -129,22 +152,27 @@ export function isIndexStale(project: Project): boolean {
     return true
   }
 
-  // The version first: an index from another one may have no documents table.
-  const [versionRow] = readRows(indexPath, 'PRAGMA user_version;') as readonly {
-    readonly user_version: number
-  }[]
+  return readIndexedPaths(indexPath)?.join('\n') !== sources.join('\n')
+}
 
-  if (versionRow?.user_version !== INDEX_VERSION) {
-    return true
+/**
+ * Queries the index. When that fails, builds it again and tries once more: the markdown has everything,
+ * so a damaged index is never a reason to stop.
+ */
+export function readIndex(
+  project: Project,
+  sql: string,
+  values: Readonly<Record<string, SqlValue>>,
+): readonly unknown[] {
+  const indexPath = toIndexPath(project.root)
+
+  try {
+    return readRows(indexPath, sql, values)
+  } catch {
+    buildIndex(project)
+
+    return readRows(indexPath, sql, values)
   }
-
-  const pathRows = readRows(indexPath, 'SELECT path FROM documents;') as readonly {
-    readonly path: string
-  }[]
-
-  const indexedPaths = pathRows.map(({ path }) => path).toSorted()
-
-  return indexedPaths.join('\n') !== sources.join('\n')
 }
 
 export function updateIndex(project: Project, shouldRebuild = false): void {

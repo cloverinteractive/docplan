@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
@@ -117,6 +117,19 @@ describe('docplan usage', () => {
     readDocument(root, 'docs/home.md')
 
     assert.match(runCommand(['usage'], root).output, /^No plan +0 +0 +2 \(1\) +\d+ +\d+ +-$/m)
+  })
+
+  it('names the file when the record is damaged, and still searches', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    runCommand(['search', 'sending'], root)
+    writeFileSync(toUsagePath(root), 'This is not a database.')
+
+    assert.equal(runCommand(['search', 'sending'], root).exitCode, 0)
+    assert.match(runCommand(['usage'], root).errorOutput, /usage\.db is damaged\. Delete it/)
+
+    writeFileSync(toUsagePath(root), '')
+    assert.match(runCommand(['usage'], root).output, /^Nothing recorded yet/)
   })
 
   it('reads a record from before terminal commands were in it', (test) => {
