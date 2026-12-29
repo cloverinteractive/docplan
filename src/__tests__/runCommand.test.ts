@@ -206,6 +206,52 @@ describe('docplan search', () => {
   })
 })
 
+describe('docplan search in a long section', () => {
+  const LONG_DOCUMENT = [
+    '# Post office',
+    ...Array.from({ length: 60 }, () => `\n${'Something else happens here. '.repeat(3)}`),
+    '\nA zebra stamp costs more.',
+  ].join('\n')
+
+  const LONG_FILES = { 'docplan.config.json': '{}', 'docs/post.md': LONG_DOCUMENT }
+
+  it('gives the lines of the part that matches, and where the section is', (test) => {
+    const root = createProject(test, LONG_FILES)
+
+    assert.match(
+      runCommand(['search', 'zebra'], root).output,
+      /^docs\/post\.md:\d{2,}-123 {2}Post office {2}\(part of 1-123\)\n.*\[zebra\]/,
+    )
+
+    // Only the heading has the word, so no part is better than the others.
+    assert.match(
+      runCommand(['search', 'office'], root).output,
+      /^docs\/post\.md:(?:1-\d+ {2}Post office {2}\(part of 1-123\)|1-123 {2}Post office)\n/,
+    )
+  })
+
+  it('measures whether that part has the answer', (test) => {
+    const question = { question: 'zebra', path: 'docs/post.md', heading: 'Post office' }
+
+    const benchmark = (text: string) =>
+      runCommand(
+        ['benchmark'],
+        createProject(test, {
+          ...LONG_FILES,
+          'docplan.questions.json': JSON.stringify([{ ...question, text }]),
+        }),
+      )
+
+    assert.match(benchmark('zebra stamp').output, /^Found first: 1\/1$/m)
+
+    const { output } = benchmark('# Post office')
+
+    assert.match(output, /^miss .* zebra\n +other lines of the right section: #1$/m)
+    assert.match(output, /^Missed: 0 ranked too low, 0 without a match, 1 at other lines$/m)
+    assert.match(benchmark('giraffe').errorOutput, /no line with "giraffe" under "Post office"/)
+  })
+})
+
 describe('docplan search --full', () => {
   it('prints the best section whole however long, and only the lines of what does not fit', (test) => {
     const longText = 'The letter goes out.\n'.repeat(500)

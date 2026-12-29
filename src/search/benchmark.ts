@@ -13,6 +13,7 @@ import { estimateTokens } from '../shared/estimateTokens.js'
 import { readJsonFile } from '../shared/project.js'
 import type { Project } from '../shared/project.js'
 import { splitMarkdown } from '../shared/sections.js'
+import type { Section } from '../shared/sections.js'
 import { DEFAULT_LIMIT, findSections } from './findSections.js'
 import type { SectionHit } from './findSections.js'
 import { findMeaningfulWords, toMatchQuery } from './matchQuery.js'
@@ -31,10 +32,14 @@ type Question = {
   readonly path: string
   /** Text in the headings that lead to the answer. */
   readonly heading: string
+  /** Words from the line with the answer, for a long section: a search shows only a part of it. */
+  readonly text?: string
 }
 
 type Measurement = {
   readonly question: string
+  /** Whether a search shows the lines with the answer. */
+  readonly isFound: boolean
   /** The place among everything that matches, from 1. 0 when the expected section doesn't match at all. */
   readonly rank: number
   /** On a miss, the words of the question that the expected section doesn't have, nor their synonyms. */
@@ -51,7 +56,8 @@ function isQuestion(value: unknown): value is Question {
     'question' in value &&
     'path' in value &&
     'heading' in value &&
-    [value.question, value.path, value.heading].every((field) => typeof field === 'string')
+    [value.question, value.path, value.heading].every((field) => typeof field === 'string') &&
+    (!('text' in value) || typeof value.text === 'string')
   )
 }
 
@@ -73,17 +79,37 @@ function readQuestions({ root, settings }: Project): readonly Question[] {
   return questions
 }
 
+/** The sections of the document that can have the answer. */
+function findExpectedSections(root: string, { path, heading }: Question): readonly Section[] {
+  return splitMarkdown(readFileSync(join(root, path), 'utf8'), path).filter(({ trail }) =>
+    trail.includes(heading),
+  )
+}
+
+/** The line with the question's text. Undefined when no line under its heading has it. */
+function findAnswerLine(root: string, question: Question, text: string): number | undefined {
+  return findExpectedSections(root, question)
+    .flatMap(({ body, startLine }) =>
+      body.split('\n').map((line, lineIndex) => ({ line, lineNumber: startLine + lineIndex })),
+    )
+    .find(({ line }) => line.includes(text))?.lineNumber
+}
+
 /** Why a question can't be answered any more. Undefined when it can. */
-function findQuestionProblem(root: string, { path, heading }: Question): string | undefined {
+function findQuestionProblem(root: string, question: Question): string | undefined {
+  const { path, heading, text } = question
+
   if (!existsSync(join(root, path))) {
     return `${path} doesn't exist`
   }
 
-  const sections = splitMarkdown(readFileSync(join(root, path), 'utf8'), path)
+  if (findExpectedSections(root, question).length === 0) {
+    return `${path} has no section under "${heading}"`
+  }
 
-  return sections.some(({ trail }) => trail.includes(heading))
+  return text === undefined || findAnswerLine(root, question, text) !== undefined
     ? undefined
-    : `${path} has no section under "${heading}"`
+    : `${path} has no line with "${text}" under "${heading}"`
 }
 
 /** Without this, a document that changed would look like a search that misses. */
@@ -99,7 +125,7 @@ function checkQuestions({ root, settings }: Project, questions: readonly Questio
 }
 
 /** Whether a search shows the section, with as many results as it gives by default. */
-function isFound(rank: number): boolean {
+function isShown(rank: number): boolean {
   return rank !== NO_MATCH_RANK && rank <= DEFAULT_LIMIT
 }
 
@@ -110,13 +136,29 @@ function findAllSections(project: Project, words: string): readonly SectionHit[]
 }
 
 function measureQuestion(project: Project, expected: Question): Measurement {
-  const { question, path } = expected
-  const isExpected = (hit: SectionHit) => hit.path === path && hit.trail.includes(expected.heading)
+  const { question, path, heading, text } = expected
+
+  const answerLine = text === undefined ? undefined : findAnswerLine(project.root, expected, text)
+
+  const isAnswerWithin = (startLine: number, endLine: number) =>
+    answerLine === undefined || (startLine <= answerLine && endLine >= answerLine)
+
+  const isExpected = (hit: SectionHit) =>
+    hit.path === path &&
+    hit.trail.includes(heading) &&
+    isAnswerWithin(hit.sectionStartLine, hit.sectionEndLine)
+
   const allHits = findAllSections(project, question)
   const rank = allHits.findIndex((hit) => isExpected(hit)) + 1
+  const expectedHit = allHits[rank - 1]
+
+  const isFound =
+    isShown(rank) &&
+    expectedHit !== undefined &&
+    isAnswerWithin(expectedHit.startLine, expectedHit.endLine)
 
   // Searched one by one, so that endings and synonyms count as they do in the search.
-  const missingWords = isFound(rank)
+  const missingWords = isFound
     ? []
     : findMeaningfulWords(question).filter(
         (word) => !findAllSections(project, word).some((hit) => isExpected(hit)),
@@ -132,10 +174,11 @@ function measureQuestion(project: Project, expected: Question): Measurement {
     .map((hit) => hit.body)
     .join('\n')
 
-  const readText = isFound(rank) ? readBodies : wholeFile
+  const readText = isFound ? readBodies : wholeFile
 
   return {
     question,
+    isFound,
     rank,
     missingWords,
     firstHit: hits[0] === undefined ? 'nothing' : `${hits[0].path}  ${hits[0].trail}`.trimEnd(),
@@ -160,33 +203,38 @@ function toMedian(values: readonly number[]): number {
 
 /** On a miss, also what came first: it can be a better answer than the one the question expects. */
 function toMeasurementText(measurement: Measurement): string {
-  const { question, rank, missingWords, firstHit, searchTokens, wholeTokens } = measurement
-  const rankText = isFound(rank) ? `#${rank}` : 'miss'
+  const { question, isFound, rank, missingWords, firstHit, searchTokens, wholeTokens } = measurement
+  const rankText = isFound ? `#${rank}` : 'miss'
   const tokensText = `${searchTokens} vs ${wholeTokens}`
   const line = `${rankText.padEnd(RANK_WIDTH)} ${tokensText.padEnd(TOKENS_WIDTH)} ${question}`
 
-  if (isFound(rank)) {
+  if (isFound) {
     return line
   }
 
+  const lowRankText = isShown(rank)
+    ? `other lines of the right section: #${rank}`
+    : `ranked too low: #${rank}`
+
   return [
     line,
-    rank === NO_MATCH_RANK ? 'no match' : `ranked too low: #${rank}`,
+    rank === NO_MATCH_RANK ? 'no match' : lowRankText,
     ...(missingWords.length > 0 ? [`not in the section: ${missingWords.join(', ')}`] : []),
     `came first: ${firstHit}`,
   ].join(`\n${' '.repeat(RANK_WIDTH)} `)
 }
 
 /** How many misses have each cause. Nothing when every question was found. */
-function toMissesLine(ranks: readonly number[]): readonly string[] {
-  const missedRanks = ranks.filter((rank) => !isFound(rank))
+function toMissesLine(results: readonly Measurement[]): readonly string[] {
+  const missedRanks = results.filter(({ isFound }) => !isFound).map(({ rank }) => rank)
   const noMatchCount = missedRanks.filter((rank) => rank === NO_MATCH_RANK).length
+  const otherLinesCount = missedRanks.filter((rank) => isShown(rank)).length
+  const lowCount = missedRanks.length - noMatchCount - otherLinesCount
+  const otherLinesText = otherLinesCount > 0 ? `, ${otherLinesCount} at other lines` : ''
 
   return missedRanks.length === 0
     ? []
-    : [
-        `Missed: ${missedRanks.length - noMatchCount} ranked too low, ${noMatchCount} without a match`,
-      ]
+    : [`Missed: ${lowCount} ranked too low, ${noMatchCount} without a match${otherLinesText}`]
 }
 
 /** Runs every question against an index that is already up to date. */
@@ -204,8 +252,9 @@ export function runBenchmark(project: Project): string {
     results.map((result) => toSavedPercent(result.searchTokens, result.wholeTokens)),
   )
 
-  const firstCount = results.filter((result) => result.rank === 1).length
-  const foundCount = results.filter((result) => isFound(result.rank)).length
+  const foundResults = results.filter(({ isFound }) => isFound)
+  const firstCount = foundResults.filter(({ rank }) => rank === 1).length
+  const foundCount = foundResults.length
 
   return [
     'rank  search vs whole question',
@@ -213,7 +262,7 @@ export function runBenchmark(project: Project): string {
     '',
     `Found first: ${firstCount}/${results.length}`,
     `Found in the top ${DEFAULT_LIMIT}: ${foundCount}/${results.length}`,
-    ...toMissesLine(results.map(({ rank }) => rank)),
+    ...toMissesLine(results),
     `Tokens with search: ${searchTokens}, reading the files whole: ${wholeTokens} (saved ${savedPercent}%)`,
     `Saved on the question in the middle: ${medianPercent}%. A large document weighs more in the total.`,
     '',

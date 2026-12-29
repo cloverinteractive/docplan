@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
 import type { Project } from '../shared/project.js'
 import { readHeader, splitMarkdown } from '../shared/sections.js'
+import { toSectionParts } from '../shared/sectionParts.js'
 import type { Section } from '../shared/sections.js'
 import { findSources } from '../shared/sources.js'
 import { readRows, writeRows } from '../shared/sqlite.js'
@@ -16,7 +17,7 @@ const INDEX_FILE = 'index.db'
 const MILLISECONDS_PER_SECOND = 1000
 
 // Raise it when the tables or the way sections are split change: older indexes are rebuilt.
-const INDEX_VERSION = 2
+const INDEX_VERSION = 3
 
 // The header fields stored per document, in column order. `path` comes first.
 const DOCUMENT_FIELDS = ['title', 'summary', 'status', 'suggested_model'] as const
@@ -30,6 +31,15 @@ CREATE VIRTUAL TABLE sections USING fts5(
   keywords,
   code_names,
   trail UNINDEXED,
+  start_line UNINDEXED,
+  end_line UNINDEXED,
+  tokenize = 'porter unicode61'
+);
+CREATE VIRTUAL TABLE section_parts USING fts5(
+  body,
+  code_names,
+  path UNINDEXED,
+  section_start_line UNINDEXED,
   start_line UNINDEXED,
   end_line UNINDEXED,
   tokenize = 'porter unicode61'
@@ -71,12 +81,33 @@ function toSectionInsert(section: Section, keywords: string): SqlStatement {
   ])
 }
 
+/** The parts of a long section. None for the others: the section itself is what a search shows. */
+function toPartInserts(section: Section): readonly SqlStatement[] {
+  const parts = toSectionParts(section)
+
+  return parts.length === 1
+    ? []
+    : parts.map((part) =>
+        toInsert('section_parts', [
+          part.body,
+          findCodeNameWords(part.body),
+          section.path,
+          section.startLine,
+          part.startLine,
+          part.endLine,
+        ]),
+      )
+}
+
 function toDocumentInserts({ path, text }: SourceDocument): readonly SqlStatement[] {
   const header = readHeader(text)
 
   return [
     toInsert('documents', [path, ...DOCUMENT_FIELDS.map((field) => header[field] ?? '')]),
-    ...splitMarkdown(text, path).map((section) => toSectionInsert(section, header.keywords ?? '')),
+    ...splitMarkdown(text, path).flatMap((section) => [
+      toSectionInsert(section, header.keywords ?? ''),
+      ...toPartInserts(section),
+    ]),
   ]
 }
 

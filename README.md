@@ -81,6 +81,7 @@ When a question misses, it shows what came first instead. Read it before you bla
 
 - **"Ranked too low"** gives the section's real place. Other sections match the question better. A heading that says what the section answers brings it up.
 - **"No match"** means that the section shares no word with the question.
+- **"Other lines of the right section"** means that the search gave another part of a long section. It is only checked for a question with a `"text"`: some words from the line that answers it.
 - **"Not in the section"** lists the question's words that it doesn't have. Add the ones that matter to the document's `keywords`, or to `synonyms` when they mean the same in the whole project.
 
 ## Install
@@ -178,6 +179,14 @@ docplan list --path docs/plans/                 # every document, with its statu
 
 `--full` prints the best section whole, and the next ones while they fit in about 2,000 tokens. Of the rest it gives the lines, to read only if they are needed.
 
+Of a section longer than about 800 tokens, a search gives the part that matches best, and says where the whole section is:
+
+```console
+docs/forms.md:140-168  Forms > Errors  (part of 92-215)
+```
+
+A part never cuts a paragraph, a list item or a code block. Your documents don't change.
+
 Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
 
 "contact dialog" also finds `ContactDialog`, and a task id such as `ABC-12` finds that task and no other.
@@ -201,6 +210,7 @@ One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown 
 ```mermaid
 erDiagram
   documents ||--o{ sections : "path"
+  sections ||--o{ section_parts : "path, start_line"
   documents {
     text path PK
     text title
@@ -218,10 +228,19 @@ erDiagram
     int start_line
     int end_line
   }
+  section_parts {
+    text body "searched"
+    text code_names "searched"
+    text path
+    int section_start_line
+    int start_line
+    int end_line
+  }
 ```
 
 - `documents` has one row per file, from its header. `docplan list` reads it.
 - `sections` has one row per heading, in a full-text table (FTS5). `docplan search` reads it, and `start_line` and `end_line` are the lines the agent opens.
+- `section_parts` has the parts of each long section. The ranking doesn't use it: it only chooses which lines of a section to give.
 
 ## Usage in real work
 

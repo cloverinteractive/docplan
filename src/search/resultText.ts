@@ -5,10 +5,14 @@ import type { IndexedDocument, SectionHit } from './findSections.js'
 // under 1,100 tokens, so the best one usually fits with room for others.
 const FULL_TOKENS = 2000
 
-/** What the search prints for one hit: its location and a snippet, or its whole body. */
+/** What the search prints for one hit: its location and a snippet, or the text of its lines. */
 export function toHitText(hit: SectionHit, isFull: boolean): string {
+  const { sectionStartLine, sectionEndLine } = hit
+  const isPart = hit.startLine !== sectionStartLine || hit.endLine !== sectionEndLine
+  // Where to go on reading when the part isn't enough.
+  const sectionText = isPart ? `  (part of ${sectionStartLine}-${sectionEndLine})` : ''
   const location = `${hit.path}:${hit.startLine}-${hit.endLine}`
-  const heading = hit.trail.length > 0 ? `  ${hit.trail}` : ''
+  const heading = `${hit.trail.length > 0 ? `  ${hit.trail}` : ''}${sectionText}`
 
   if (isFull) {
     return `== ${location}${heading}\n${hit.body}\n`

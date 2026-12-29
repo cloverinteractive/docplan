@@ -74,7 +74,7 @@ export function readHeader(text: string): Header {
  * The code fence that is open after a line. A fence closes with the same character, at least as many
  * times, so an example inside a longer fence never closes it.
  */
-function readOpenFence(line: string, openFence: string | undefined): string | undefined {
+export function readOpenFence(line: string, openFence: string | undefined): string | undefined {
   const fenceMatch = FENCE_PATTERN.exec(line)
   const marker = fenceMatch?.[1]
 
