@@ -1,10 +1,11 @@
 // Builds the section index (.docplan/index.db) from the project's markdown. The index is derived: the
 // markdown is the source of truth.
 
-import { existsSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
 import type { Project } from '../shared/project.js'
+import { replaceFile } from '../shared/replaceFile.js'
 import { readHeader, splitMarkdown } from '../shared/sections.js'
 import { toSectionParts } from '../shared/sectionParts.js'
 import type { Section } from '../shared/sections.js'
@@ -135,7 +136,7 @@ export function buildIndex(project: Project): void {
     writeRows(temporaryPath, SCHEMA_SQL, inserts)
     // Dated from before the sources were read, so one that is saved during the build counts as newer.
     utimesSync(temporaryPath, startTime, startTime)
-    renameSync(temporaryPath, indexPath)
+    replaceFile(temporaryPath, indexPath)
   } finally {
     rmSync(temporaryPath, { force: true })
   }
