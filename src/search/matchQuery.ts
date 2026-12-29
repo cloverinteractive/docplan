@@ -33,12 +33,16 @@ export function findSynonyms(word: string, synonymGroups: SynonymGroups): readon
   return matchingGroups.flat().filter((groupWord) => !lookupForms.includes(groupWord))
 }
 
+/** The words of a question that say something about what is meant, as typed. Each one once. */
+export function findMeaningfulWords(question: string): readonly string[] {
+  const words = question.match(WORD_PATTERN) ?? []
+
+  return [...new Set(words.filter((word) => !STOP_WORDS.has(word.toLowerCase())))]
+}
+
 /** Each meaningful word, a camel case name also as its words, and the synonyms. Each one once. */
 function toSearchWords(question: string, synonymGroups: SynonymGroups): readonly string[] {
-  const words = question.match(WORD_PATTERN) ?? []
-  const meaningfulWords = words.filter((word) => !STOP_WORDS.has(word.toLowerCase()))
-
-  const expandedWords = meaningfulWords.flatMap((word) => [
+  const expandedWords = findMeaningfulWords(question).flatMap((word) => [
     word.toLowerCase(),
     splitCodeName(word).toLowerCase(),
     ...findSynonyms(word.toLowerCase(), synonymGroups),

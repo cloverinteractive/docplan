@@ -245,8 +245,49 @@ describe('docplan benchmark', () => {
 
     assert.match(output, /Found first: 1\/2/)
     assert.match(output, /Found in the top 5: 1\/2/)
-    assert.match(output, /^miss .* zebra\n +came first: nothing$/m)
+
+    assert.match(
+      output,
+      /^miss .* zebra\n +no match\n +not in the section: zebra\n +came first: nothing$/m,
+    )
+
+    assert.match(output, /^Missed: 0 ranked too low, 1 without a match$/m)
     assert.match(output, /^Saved on the question in the middle: -?\d+%/m)
+  })
+
+  it('gives the rank of a section below the first five, which is still a miss', (test) => {
+    const letterDocuments = Object.fromEntries(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => [`docs/${name}.md`, '# Letter\nA letter.\n']),
+    )
+
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      ...letterDocuments,
+      'docs/post.md': `# Post\nA letter.\n${'Something else.\n'.repeat(50)}`,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'which letters have stamps', path: 'docs/post.md', heading: 'Post' },
+      ]),
+    })
+
+    const { output } = runCommand(['benchmark'], root)
+
+    assert.match(
+      output,
+      /^miss .* stamps\n +ranked too low: #7\n +not in the section: have, stamps\n +came first: docs\/a\.md/m,
+    )
+
+    assert.match(output, /^Found in the top 5: 0\/1\nMissed: 1 ranked too low, 0 without a match$/m)
+  })
+
+  it('says nothing about misses when there are none', (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'sending form', path: 'docs/forms.md', heading: 'Sending' },
+      ]),
+    })
+
+    assert.doesNotMatch(runCommand(['benchmark'], root).output, /miss/i)
   })
 
   it('shows what came first instead of the section it expected', (test) => {

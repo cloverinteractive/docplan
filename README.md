@@ -77,7 +77,11 @@ Your project will give other numbers. [`docplan usage`](#usage-in-real-work) sho
 ]
 ```
 
-When a question misses, it shows what came first instead. Read it before you blame the search: the question may expect the wrong section.
+When a question misses, it shows what came first instead. Read it before you blame the search: the question may expect the wrong section. It also shows why it missed:
+
+- **"Ranked too low"** gives the section's real place. Other sections match the question better. A heading that says what the section answers brings it up.
+- **"No match"** means that the section shares no word with the question.
+- **"Not in the section"** lists the question's words that it doesn't have. Add the ones that matter to the document's `keywords`, or to `synonyms` when they mean the same in the whole project.
 
 ## Install
 
