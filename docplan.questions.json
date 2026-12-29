@@ -1,0 +1,47 @@
+[
+  {
+    "question": "could we add embeddings or a vector database",
+    "path": "docs/decisions.md",
+    "heading": "Why there are no embeddings"
+  },
+  {
+    "question": "should docplan expose an MCP server",
+    "path": "docs/decisions.md",
+    "heading": "Why there is no API or MCP server"
+  },
+  {
+    "question": "use an LLM to summarize or rewrite the query",
+    "path": "docs/decisions.md",
+    "heading": "Why docplan never calls a model"
+  },
+  {
+    "question": "replace node:sqlite with better-sqlite3",
+    "path": "docs/decisions.md",
+    "heading": "Why it uses Node's own SQLite"
+  },
+  {
+    "question": "split long sections into chunks before indexing",
+    "path": "docs/decisions.md",
+    "heading": "Why a long section is ranked whole and then narrowed"
+  },
+  {
+    "question": "let the agent pick a ranking strategy",
+    "path": "docs/decisions.md",
+    "heading": "Why there is no choice of search strategy"
+  },
+  {
+    "question": "index the source code too",
+    "path": "docs/decisions.md",
+    "heading": "Why it doesn't index the source code"
+  },
+  {
+    "question": "expand the search with dictionary synonyms",
+    "path": "docs/decisions.md",
+    "heading": "What was tried and dropped"
+  },
+  {
+    "question": "how reliable is the agent test",
+    "path": "docs/decisions.md",
+    "heading": "What the test with an agent can't prove"
+  }
+]
