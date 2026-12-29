@@ -102,8 +102,8 @@ change it after reading only that folder.
 
 - **One plan is one pull request,** in phases that each leave the project working.
 - **End every phase with "Done when":** a result that you can check without reading the code.
-- **Start each plan in a new session.** The plan says what to read first, so nothing from the last conversation is
-  needed.
+- **Start each plan, and each of its phases, in a new session.** The plan says what to read first, so nothing from the
+  last conversation is needed. In Claude Code, hooks remind you at the end of a phase and find the next one.
 - **Review between phases.** A wrong turn costs one phase instead of the whole plan.
 - **Change the plan when the work proves it wrong,** then go on.
 - **Mark each finished phase.** Then `docplan plan show` gives the next one, and nobody reads the whole plan again.

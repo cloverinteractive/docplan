@@ -18,7 +18,7 @@ const INDEX_FILE = 'index.db'
 const MILLISECONDS_PER_SECOND = 1000
 
 // Raise it when the tables or the way sections are split change: older indexes are rebuilt.
-const INDEX_VERSION = 3
+const INDEX_VERSION = 4
 
 // The header fields stored per document, in column order. `path` comes first.
 const DOCUMENT_FIELDS = ['title', 'summary', 'status', 'suggested_model'] as const

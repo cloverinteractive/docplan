@@ -16,6 +16,24 @@ describe('splitMarkdown', () => {
     )
   })
 
+  it('keeps headings of the same level side by side when a level is skipped', () => {
+    const text = toText(
+      '# Plan',
+      'Intro.',
+      '### One',
+      'First.',
+      '### Two',
+      'Second.',
+      '## Risks',
+      'Rain.',
+    )
+
+    assert.deepEqual(
+      splitMarkdown(text, 'plan.md').map((section) => section.trail),
+      ['Plan', 'Plan > One', 'Plan > Two', 'Plan > Risks'],
+    )
+  })
+
   it('counts lines from 1 and leaves trailing blank lines out of the range', () => {
     const text = toText('# One', 'First.', '', '', '# Two', 'Second.')
 

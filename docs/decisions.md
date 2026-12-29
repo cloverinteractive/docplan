@@ -5,7 +5,7 @@ projects: a website with 16 questions, and a web app with its API with 47. "41 o
 the first five results. Small numbers: a difference of one question can be chance.
 
 An idea stays only when the right section comes first more often in one project, none is lost from the first five in
-either, and the tokens don't go up.
+either, and the tokens don't go up. [Contributing](../CONTRIBUTING.md#trying-an-idea) says how to try one.
 
 ## Why there are no embeddings
 

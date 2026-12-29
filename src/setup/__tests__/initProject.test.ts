@@ -103,6 +103,11 @@ describe('docplan init', () => {
       timeout: 10,
     }
 
+    const sessionHook = {
+      ...compactHook,
+      command: '"$CLAUDE_PROJECT_DIR/node_modules/.bin/docplan" hook new-session',
+    }
+
     assert.match(text, /^ {4}"permissions"/m)
 
     assert.deepEqual(JSON.parse(text), {
@@ -115,7 +120,10 @@ describe('docplan init', () => {
           { matcher: 'Bash', hooks: [terminalHook] },
         ],
         Stop: EXISTING_SETTINGS.hooks.Stop,
-        SessionStart: [{ matcher: 'compact', hooks: [compactHook] }],
+        SessionStart: [
+          { matcher: 'compact', hooks: [compactHook] },
+          { matcher: 'startup|clear', hooks: [sessionHook] },
+        ],
       },
     })
   })

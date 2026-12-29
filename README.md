@@ -130,7 +130,7 @@ Releases are also copied to [GitHub Packages](https://github.com/cloverinteracti
 
 - `docplan.config.json`, with the documents it finds
 - a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
-- four hooks in `.claude/settings.json`, next to the ones you have
+- five hooks in `.claude/settings.json`, next to the ones you have
 
 Run it again after an update: it only changes what is missing or out of date.
 
@@ -172,8 +172,9 @@ Any agent that can run a command. There is no server or protocol: the agent read
 | The documents it opens by itself are recorded                | No        | Yes         |
 | Told right after saving that a header needs attention        | No        | Yes         |
 | Reminded of the rules after its context is compacted         | No        | Yes         |
+| Reminded to start each phase of a plan in a new session      | No        | Yes         |
 
-The last three are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
+The last four are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
 
 ## Commands
 
@@ -351,6 +352,8 @@ You or the agent set the status in the plan's header. Archiving keeps finished p
 
 `plan show` prints the plan's introduction, the next phase that isn't done and the lines of everything else, so an agent doesn't read a long plan again to go on. A phase has a number in its heading, such as `### 2. The request`. It is done when all its boxes are ticked, its heading ends in "(done)", or one of its lines starts with "**Built".
 
+**Start each phase in a new session.** A long session costs more with every step, and agents read their plan and rules again in it. With Claude Code you don't have to remember: when an edit finishes a phase, a hook asks Claude to end by telling you to type `/clear`. The new session is told which phase comes next, so "go on" is enough. Ask for several phases in a row, and it doesn't stop between them.
+
 `plan new` fills in what it can know. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
 
 These header fields drive the rest:
@@ -423,12 +426,15 @@ It shows five suggestions, and `--all` shows the rest. It never changes your fil
 
 ## Claude Code hooks
 
-| Hook                          | When                             | What it does                                                                   |
-| ----------------------------- | -------------------------------- | ------------------------------------------------------------------------------ |
-| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that a built plan has no documents |
-| `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                 |
-| `docplan hook terminal-read`  | `PostToolUse`, for `Bash`        | Records which documents a terminal command read, in the background             |
-| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude of the rule files the next step needs, and of `plan show`       |
+| Hook                          | When                                 | What it does                                                                                         |
+| ----------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit`     | Tells Claude what the header is missing, that a phase is done, or that a built plan has no documents |
+| `docplan hook document-read`  | `PostToolUse`, for `Read`            | Records which lines of a document were read, in the background                                       |
+| `docplan hook terminal-read`  | `PostToolUse`, for `Bash`            | Records which documents a terminal command read, in the background                                   |
+| `docplan hook after-compact`  | `SessionStart`, for `compact`        | Reminds Claude of the rule files the next step needs, and of `plan show`                             |
+| `docplan hook new-session`    | `SessionStart`, for `startup\|clear` | Tells Claude the next phase of the branch's plan. Without a plan for the branch, it says nothing     |
+
+A hook can't start a new session or clear one, so you type `/clear`.
 
 The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
 
@@ -468,7 +474,7 @@ node dist/bin.js --help
 
 It is written in TypeScript and published as plain JavaScript, so using it needs no TypeScript.
 
-[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why there are no embeddings, and the ideas that were tried and dropped.
+[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why there are no embeddings, and the ideas that were tried and dropped. [Contributing](CONTRIBUTING.md) says how to try a new one.
 
 ## License
 

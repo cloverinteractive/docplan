@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { findCurrentPlan } from './plans/currentPlan.js'
 import { hasDocuments } from './plans/finishedPlans.js'
+import { toNextPhaseText, toPhaseDoneReason } from './plans/phaseReminders.js'
 import { BUILT_STATUS } from './plans/plans.js'
 import { toCommandPrefix } from './shared/commandPrefix.js'
 import { findHeaderProblems, findModelProblems, isOpenPlan } from './shared/documentHeader.js'
@@ -57,7 +58,30 @@ function isBuiltWithoutDocuments({ root, settings }: Project, path: string, text
   )
 }
 
-/** After Claude saves a document, tells it what its header is missing or gets wrong. */
+/** The reminder to start a new session, when this edit finished a phase of an open plan. */
+function toPhaseReasons(
+  { settings }: Project,
+  path: string,
+  text: string,
+  { old_string: oldText, new_string: newText }: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  if (
+    !isOpenPlan(settings.plansFolder, path) ||
+    typeof oldText !== 'string' ||
+    typeof newText !== 'string'
+  ) {
+    return []
+  }
+
+  const reason = toPhaseDoneReason(path, text, { oldText, newText })
+
+  return reason === undefined ? [] : [reason]
+}
+
+/**
+ * After Claude saves a document, tells it what its header is missing or gets wrong, and what to do when a plan
+ * or one of its phases is done.
+ */
 export function toDocumentSavedAnswer({ data }: HookInput): string {
   const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
   const filePath = toolInput.file_path
@@ -95,6 +119,7 @@ export function toDocumentSavedAnswer({ data }: HookInput): string {
           `This plan is built. Before its pull request, move what stays true to the documents: ${toCommandPrefix(project.root)} plan to-docs ${basename(path, MARKDOWN_EXTENSION)} says how.`,
         ]
       : []),
+    ...toPhaseReasons(project, path, text, toolInput),
   ]
 
   return reasons.length === 0
@@ -156,6 +181,12 @@ function toPlanReminder(project: Project): readonly string[] {
       ]
 }
 
+function toSessionStartAnswer(additionalContext: string): string {
+  return `${JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext },
+  })}\n`
+}
+
 /** After a compaction, reminds Claude of its rule files and its plan. */
 export function toAfterCompactAnswer({ folder }: HookInput): string {
   const project = openProject(folder)
@@ -167,9 +198,14 @@ export function toAfterCompactAnswer({ folder }: HookInput): string {
     `Find details in the docs with \`${toCommandPrefix(project.root)} search "<words>"\` instead of reading whole files again.`,
   ].join(' ')
 
-  return `${JSON.stringify({
-    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext },
-  })}\n`
+  return toSessionStartAnswer(additionalContext)
+}
+
+/** In a new session, or after /clear, tells Claude which phase of the branch's plan comes next. */
+export function toNewSessionAnswer({ folder }: HookInput): string {
+  const nextPhaseText = toNextPhaseText(openProject(folder))
+
+  return nextPhaseText === undefined ? '' : toSessionStartAnswer(nextPhaseText)
 }
 
 function toLineNumber(value: unknown): number | undefined {
@@ -232,6 +268,7 @@ const HOOKS = new Map([
   ['document-read', recordReadDocument],
   ['terminal-read', recordTerminalCommand],
   ['after-compact', toAfterCompactAnswer],
+  ['new-session', toNewSessionAnswer],
 ])
 
 export function runHook(hookName: string, inputText: string, folder: string): string {

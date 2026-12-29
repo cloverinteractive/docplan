@@ -145,7 +145,7 @@ describe('docplan doctor', () => {
 
     assert.match(
       runDoctor(root),
-      /lacks 4 hooks: document-saved, document-read, terminal-read, after-compact\./,
+      /lacks 5 hooks: document-saved, document-read, terminal-read, after-compact, new-session\./,
     )
 
     writeProjectFile(root, '.claude/settings.json', '{ broken')

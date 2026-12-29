@@ -72,7 +72,7 @@ Commands:
       --sessions      One line for each session instead
       --missed        Also list the searches that led nowhere
   hook <name>       What Claude Code's hooks call: document-saved, document-read,
-                    terminal-read or after-compact
+                    terminal-read, after-compact or new-session
 
 Options:
   -h, --help     Show this help
