@@ -1,10 +1,12 @@
 # docplan
 
-**Stop paying for context your coding agent doesn't need.**
+**Your coding agent finds the rules and reasons in your docs, often in one step.**
 
-An agent that needs one paragraph often opens the whole file, and every line it reads takes tokens and room in its context. `docplan` gives it the paragraph: it indexes your project's markdown by section and answers a search with the exact lines to read.
+An agent that needs to know how something works searches the whole project for a word, then opens files until it understands. Every line it reads takes tokens and room in its context. `docplan` indexes your project's markdown by section and answers with the section that says it.
 
-In two real projects, finding an answer took **71% and 50% fewer tokens** than opening the right file. It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
+In a small test with Claude Code, two questions that the docs answer took **66% and 28% fewer tokens** than without docplan. One about the code alone took about the same, and one that needed both took 42% more. [What to expect](#what-to-expect) has the details.
+
+It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
 
 It runs on your machine: no account, no AI model to download, no npm dependencies, and nothing sent anywhere.
 
@@ -12,18 +14,20 @@ It runs on your machine: no account, no AI model to download, no npm dependencie
 
 ```mermaid
 flowchart TD
-  task[An agent gets a task] --> rules[AGENTS.md tells it to search first]
-  rules --> search["docplan search 'contact dialog'"]
+  task[An agent has a question] --> kind{What does it need?}
+  kind -->|a name, or where something is in the code| grep[It uses grep, without docplan]
+  kind -->|how it works, its rules, or why| search["docplan search 'contact dialog'"]
   search --> changed{Did a document change?}
   changed -->|yes| split[Split docs, rules and open plans at their headings]
   split --> index[("Index: .docplan/index.db")]
   changed -->|no| index
   index --> hits["The best section, and the next 4 as path:start-end"]
-  hits --> slice[The agent reads only those lines]
-  slice --> enough{Enough?}
-  enough -->|no: other words| search
-  enough -->|yes| work[It does the task]
+  hits --> enough{Enough?}
+  enough -->|no| slice[It reads the lines of another one, or searches with other words]
+  enough -->|yes| work[It goes on with the task]
 ```
+
+`AGENTS.md` tells the agent which way to choose. It doesn't always follow that.
 
 What the agent sees:
 
@@ -44,34 +48,45 @@ DESIGN.md:151-161  Design > Components > Contact dialog
 
 ## What to expect
 
-Measured with `docplan benchmark` 0.2.0, against opening the right file and reading it whole:
+**docplan helps when the answer is in your docs:** how something works, its rules and limits, and why it is that way. It doesn't help to find a name, a constant or a place in the code. Grep does that, and often in one step.
+
+### With an agent
+
+We asked Claude Code the same four questions about a web app and its API, with docplan and without it, three times each. Without docplan, it had the same documents and code, and searched them with grep. These are the average tokens it processed for a whole answer:
+
+| Where the answer is                        | Without docplan | With docplan | Difference   |
+| ------------------------------------------ | --------------- | ------------ | ------------ |
+| In the docs, in one section                | 77,700          | 26,300       | **66% less** |
+| In the docs, and the agent also read code  | 98,700          | 71,000       | **28% less** |
+| Only in the code                           | 71,400          | 73,700       | 3% more      |
+| A limit in the docs, its place in the code | 32,000          | 45,500       | 42% more     |
+| **All four**                               | **279,800**     | **216,500**  | **23% less** |
+
+All 24 answers were right.
+
+- **It is a small test:** one project with good docs, four questions, and short sessions. The same question can take almost twice as many tokens from one time to the next. Measured in December 2026 with Claude Code 2.1.358 and Claude Opus 5.6.
+- **An agent that finds the answer in the docs may not check the code.** That is where the first question saves most, and it is only as right as your docs are.
+- **The instructions it adds to `AGENTS.md` cost about 480 tokens a session,** which are in these numbers.
+- **With a few short files, you may not need it.**
+
+### The search alone
+
+`docplan benchmark` checks whether the search finds the right section. It compares with reading the right file whole, which is more than an agent with grep reads, so **don't take "saved" as what an agent saves**. Use it to see if a change to your docs helps:
 
 |                                     | A website | A web app and its API |
 | ----------------------------------- | --------- | --------------------- |
-| Documents                           | 14        | 58                    |
-| Questions                           | 16        | 24                    |
-| Tokens, reading the files           | 32,833    | 140,984               |
-| Tokens, with docplan                | 9,533     | 70,485                |
-| **Saved in total**                  | **71%**   | **50%**               |
-| Saved on the question in the middle | 68%       | 71%                   |
-| Right section first                 | 12 of 16  | 11 of 24              |
-| Right section in the first five     | 16 of 16  | 19 of 24              |
+| Documents                           | 14        | 61                    |
+| Questions                           | 16        | 47                    |
+| Right section first                 | 12 of 16  | 27 of 47              |
+| Right section in the first five     | 16 of 16  | 41 of 47              |
+| Tokens, reading the files           | 32,847    | 560,433               |
+| Tokens, with docplan                | 8,870     | 99,188                |
+| Saved in total                      | 73%       | 82%                   |
+| Saved on the question in the middle | 69%       | 81%                   |
 
-A miss costs the search and the whole file. In the web app, half of docplan's tokens come from a single miss, in its longest document.
+A miss costs the search and the whole file. In the web app, 40% of docplan's tokens come from a single miss, in its longest document. Tokens are estimates, at four characters each.
 
-Some of the website's questions:
-
-| Question                   | Reading the file | With docplan | Saved |
-| -------------------------- | ---------------- | ------------ | ----- |
-| "breakpoints"              | 3,324 tokens     | 279 tokens   | 92%   |
-| "how forms are sent"       | 2,032 tokens     | 802 tokens   | 61%   |
-| "form drafts localStorage" | 560 tokens       | 428 tokens   | 24%   |
-
-- **The longer your documents, the more it saves.** With a few short files, you may not need it.
-- **The instructions it adds to `AGENTS.md` cost about 410 tokens a session.**
-- **These are estimates,** at four characters a token, from two projects. They cover finding an answer in the docs, not a whole session with an agent. The comparison assumes that the agent would open the right file at the first try.
-
-Your project will give other numbers. [`docplan usage`](#usage-in-real-work) shows them for real work. To test the search with questions of your own, write `docplan.questions.json` and run `docplan benchmark`:
+To test your own docs, write `docplan.questions.json` and run `docplan benchmark`. [`docplan usage`](#usage-in-real-work) shows what happens in real work.
 
 ```json
 [
@@ -196,6 +211,7 @@ It prints the text of the best one, up to about 800 tokens, so an agent often ne
 | You know the area, such as the API    | `search "<words>" --path api/`                   |
 | You need several whole sections       | `search "<words>" --full`                        |
 | You only want to see where things are | `search "<words>" --brief`                       |
+| You need a name or a place in code    | grep, without docplan                            |
 | You don't know which documents exist  | `list`                                           |
 | You go on with a plan                 | [`plan show`](#plans), instead of the whole plan |
 
@@ -270,12 +286,12 @@ erDiagram
 
 ```console
 $ docplan usage
-Plan             Searches  Search tokens  Doc reads (partial)  Read tokens  Whole docs  Saved
-01-contact-form        12          3,900              15 (11)        5,500      31,000    70%
-No plan                 3            900                4 (1)        4,300       6,100    15%
-Total                  15          4,800              19 (12)        9,800      37,100    61%
+Plan             Searches  Search tokens  Doc reads (partial)  Read tokens  Whole docs      Saved
+01-contact-form        12          3,900              15 (11)        5,500      31,000  70 to 76%
+No plan                 3            900                4 (1)        4,300       6,100        15%
+Total                  15          4,800              19 (12)        9,800      37,100  61 to 68%
 
-After a search: 9 read at the lines found, 3 read whole, 2 nothing read, 1 printed in full.
+After a search: 9 read at the lines found, 3 read whole, 2 only what it printed, 1 printed in full.
 Searches with --full: 1, tokens: 1,200.
 Searches by the plan's status: 8 draft, 4 in-progress.
 Docs read again in the same session: 2.
@@ -291,7 +307,8 @@ docplan usage --missed            # also the searches that worked only with othe
 ```
 
 - **"Saved" is an estimate:** the tokens that searches and reads took, against reading the same documents whole, once in each session. Nobody can know what the agent would have read without docplan. With fewer than three documents it shows `-`: one of them would decide it.
-- **"10 to 40%" is a range.** A search prints the text of its best section, and nobody knows if that was the answer. The first number counts only the documents that were opened. The second also counts the ones a search printed a part of, as if each had the answer.
+- **It compares with reading whole documents,** which isn't what an agent does without docplan: it also searches with grep. The [test with an agent](#what-to-expect) is closer to that.
+- **"61 to 68%" is a range.** A search prints the text of its best section, and nobody knows if that was the answer. The first number counts only the documents that were opened. The second also counts the ones a search printed a part of, as if each had the answer.
 - **"Search tokens" is what docplan itself costs,** whatever was saved. `--full` can be most of it.
 - **Plans and rule files aren't in the table,** because an agent reads them with docplan or without it. Their tokens are below it. Until 0.2.0, plans were in the table: what was recorded then is counted in the new way too.
 - **Your numbers are yours.** They depend on your documents, your agent and the work.
