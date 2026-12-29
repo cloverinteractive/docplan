@@ -5,11 +5,13 @@ import { splitCodeName } from './codeNames.js'
 // A task id, such as ABC-12, stays whole: "ABC" alone would find every other task.
 const WORD_PATTERN = /\p{L}[\p{L}\p{N}]*-\p{N}+(?![\p{L}\p{N}_])|[\p{L}\p{N}_]+/gu
 
-// Words too common to say anything about which section is meant.
+// Words too common to say anything about which section is meant. Without "get" and "not": they mean
+// something in "GET /orders" and "not found".
 const STOP_WORDS: ReadonlySet<string> = new Set(
   [
-    'a an and are as at be by can do does for from how i if in is it its of on or should',
-    'that the this to we what when where which who why with you',
+    'a an and any are as at be by can do does for from had has have how i if in is it its many more much',
+    'of on or other same should some that the their them they this to we what when where which who why',
+    'with you',
   ]
     .join(' ')
     .split(' '),

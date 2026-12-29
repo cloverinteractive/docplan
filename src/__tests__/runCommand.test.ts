@@ -343,7 +343,7 @@ describe('docplan benchmark', () => {
 
     assert.match(
       output,
-      /^miss .* stamps\n +ranked too low: #7\n +not in the section: have, stamps\n +came first: docs\/a\.md/m,
+      /^miss .* stamps\n +ranked too low: #7\n +not in the section: stamps\n +came first: docs\/a\.md/m,
     )
 
     assert.match(output, /^Found in the top 5: 0\/1\nMissed: 1 ranked too low, 0 without a match$/m)

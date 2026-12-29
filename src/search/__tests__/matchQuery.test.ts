@@ -10,6 +10,13 @@ describe('toMatchQuery', () => {
     )
   })
 
+  it('keeps the common words that mean something in code', () => {
+    assert.equal(
+      toMatchQuery('do they have the same GET not found', []),
+      '"get" OR "not" OR "found"',
+    )
+  })
+
   it('returns an empty query when only stop words are left', () => {
     assert.equal(toMatchQuery('what is the', []), '')
   })
