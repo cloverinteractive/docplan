@@ -100,7 +100,7 @@ describe('docplan doctor', () => {
     assert.match(output, /^5\. /m)
     assert.doesNotMatch(output, /^6\. /m)
     assert.match(output, /^And 3 more suggestions\. To see all: npx --no -- docplan doctor --all$/m)
-    assert.match(runDoctor(root), /^8\. There is no docplan\.questions\.json\.$/m)
+    assert.match(runDoctor(root), /^7\. There is no docplan\.questions\.json\.$/m)
   })
 
   it('fails only when docplan cannot work', (test) => {
@@ -145,7 +145,7 @@ describe('docplan doctor', () => {
 
     assert.match(
       runDoctor(root),
-      /lacks 4 hooks: document-saved, document-read, terminal-read, after-compact\./,
+      /lacks 5 hooks: document-saved, document-read, terminal-read, after-compact, new-session\./,
     )
 
     writeProjectFile(root, '.claude/settings.json', '{ broken')
@@ -196,9 +196,9 @@ describe('docplan doctor', () => {
 
     const output = runDoctor(root)
 
-    assert.match(output, /^1\. Long sections: docs\/long\.md:1-\d+ \(2,\d+ tokens\)\.$/m)
-    assert.match(output, /^2\. Without "keywords": 1 long document \(docs\/long\.md\)\.$/m)
-    assert.match(output, /^3\. Without a "summary": 1 document \(docs\/long\.md\)\.$/m)
+    assert.match(output, /^1\. Without "keywords": 1 long document \(docs\/long\.md\)\.$/m)
+    assert.match(output, /^2\. Without a "summary": 1 document \(docs\/long\.md\)\.$/m)
+    assert.match(output, /^3\. Long sections: docs\/long\.md:1-\d+ \(2,\d+ tokens\)\.$/m)
   })
 
   it('learns from real use, once there is enough of it', (test) => {

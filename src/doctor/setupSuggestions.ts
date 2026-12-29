@@ -160,7 +160,7 @@ export function suggestSearchInRules(project: Project): readonly Suggestion[] {
         {
           found: `Rules that name documents, but not the search: ${toItemsText(corePaths)}.`,
           reason: 'An agent that follows them opens the documents whole.',
-          action: `Next to the documents they name, say to run \`${toCommandPrefix(root)} search "<names and nouns>"\` first.`,
+          action: `Next to the documents they name, say to run \`${toCommandPrefix(root)} search "<the question>"\` first.`,
         },
       ]
 }

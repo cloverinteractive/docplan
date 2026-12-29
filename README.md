@@ -98,6 +98,20 @@ To test your own docs, write `docplan.questions.json` and run `docplan benchmark
 ]
 ```
 
+Each run is kept in `.docplan/`, and the next one says what moved. Here, a new document took the place of a better one (an example, with invented numbers):
+
+```console
+Since the run of 2026-01-05, it got worse:
+Found first: 12 to 11. Found: 16 to 16. Tokens: 8870 to 9320 (+5.1%)
+Down: 1
+  #1 to #3: how forms are sent
+    now first: docs/contact.md  Contact > Forms
+Most of the added tokens:
+  +450: how forms are sent
+```
+
+It says "worse" when fewer questions are found or come first, or when the tokens grow by more than 1%. While you reword a document, run `docplan benchmark --keep`: it compares with the same earlier run each time, instead of with your last try.
+
 When a question misses, it shows what came first instead. Read it before you blame the search: the question may expect the wrong section. It also shows why it missed:
 
 - **"Ranked too low"** gives the section's real place. Other sections match the question better. A heading that says what the section answers brings it up.
@@ -130,7 +144,7 @@ Releases are also copied to [GitHub Packages](https://github.com/cloverinteracti
 
 - `docplan.config.json`, with the documents it finds
 - a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
-- four hooks in `.claude/settings.json`, next to the ones you have
+- five hooks in `.claude/settings.json`, next to the ones you have
 
 Run it again after an update: it only changes what is missing or out of date.
 
@@ -172,8 +186,9 @@ Any agent that can run a command. There is no server or protocol: the agent read
 | The documents it opens by itself are recorded                | No        | Yes         |
 | Told right after saving that a header needs attention        | No        | Yes         |
 | Reminded of the rules after its context is compacted         | No        | Yes         |
+| Reminded to start each phase of a plan in a new session      | No        | Yes         |
 
-The last three are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
+The last four are hooks, which each agent does in its own way. With another agent, run `docplan check` before a commit or in CI to catch the same missing fields.
 
 ## Commands
 
@@ -189,7 +204,7 @@ The last three are hooks, which each agent does in its own way. With another age
 | [`plan show [plan]`](#plans)                      | Prints the phase to work on                                | `--phase`                                             |
 | [`plan archive`](#plans)                          | Moves the merged plans to the `done` folder                | `--dry-run`                                           |
 | [`plan to-docs [plan]`](#from-plans-to-documents) | Tells your agent how to turn finished plans into documents | `--limit`                                             |
-| [`benchmark`](#what-to-expect)                    | Tests the search with your own questions                   |                                                       |
+| [`benchmark`](#the-search-alone)                  | Tests the search with your own questions, and what moved   | `--keep`                                              |
 | [`usage`](#usage-in-real-work)                    | Reports the searches and document reads of real work       | `--since`, `--sessions`, `--missed`                   |
 | [`hook <name>`](#claude-code-hooks)               | What Claude Code's hooks call. You don't run it yourself   |                                                       |
 
@@ -225,7 +240,7 @@ docs/forms.md:140-168  Forms > Errors  (part of 92-215)
 
 A part never cuts a paragraph, a list item or a code block. Your documents don't change.
 
-Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
+Search with the whole question, in its own words: it [found more](docs/decisions.md#why-agents-search-with-the-whole-question) than a few nouns, or a guess of the answer. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
 
 "contact dialog" also finds `ContactDialog`, and a task id such as `ABC-12` finds that task and no other.
 
@@ -351,7 +366,9 @@ You or the agent set the status in the plan's header. Archiving keeps finished p
 
 `plan show` prints the plan's introduction, the next phase that isn't done and the lines of everything else, so an agent doesn't read a long plan again to go on. A phase has a number in its heading, such as `### 2. The request`. It is done when all its boxes are ticked, its heading ends in "(done)", or one of its lines starts with "**Built".
 
-`plan new` fills in what it can know. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
+**Start each phase in a new session.** A long session costs more with every step, and agents read their plan and rules again in it. With Claude Code you don't have to remember: when an edit finishes a phase, a hook asks Claude to end by telling you to type `/clear`. The new session is told which phase comes next, so "go on" is enough. Ask for several phases in a row, and it doesn't stop between them.
+
+`plan new` fills in what it can know. Each phase has a place for the questions that people will ask about its result, and `plan to-docs` has the agent put them into the documents, where they help the search. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
 
 These header fields drive the rest:
 
@@ -379,7 +396,7 @@ Ask your agent to run it and follow it. docplan has no AI, so it doesn't write t
 
 **Not every plan is worth it.** If you update your documents along with the code, most of a plan is already in them, and turning it into another one only costs tokens. So docplan counts the code names in a plan, such as `ROW_LIMIT`, that no document has. When fewer than a quarter are missing, the plan is "probably covered" and comes last. That is a sign, not a proof.
 
-**A new document can also make the search worse,** by coming before a better one. With a [questions file](#what-to-expect), the agent runs `docplan benchmark` before and after, and undoes what doesn't help.
+**A new document can also make the search worse,** by coming before a better one. With a [questions file](#the-search-alone), the agent runs `docplan benchmark` before and after, sees which questions moved, and undoes what doesn't help.
 
 In a project with several parts, say where the documents of each one go. The plans can still be in one folder:
 
@@ -400,6 +417,8 @@ After that, Claude Code is reminded when a plan becomes `built`, `plan archive` 
 
 Run it before a commit or in CI.
 
+It also warns, without failing, when a question at the end of a section finds another section first. Then two sections answer it, or its own needs the question's words in its heading. Plans and rule files are left out.
+
 ## Suggestions
 
 `docplan check` says what is wrong. `docplan doctor` says what would help, the most useful first:
@@ -410,25 +429,28 @@ docplan works here, with 61 documents in the index.
 
 1. Rules that name documents, but not the search: api/AGENTS.md.
    Why: An agent that follows them opens the documents whole.
-   Do: Next to the documents they name, say to run `docplan search "<names and nouns>"` first.
+   Do: Next to the documents they name, say to run `docplan search "<the question>"` first.
 ```
 
 It looks at:
 
 - **the setup:** the instructions for agents, Claude Code's hooks, and markdown that isn't in the index
-- **the documents:** finished plans that no document covers, long sections, missing `keywords` and summaries, and questions for `benchmark` that are out of date
+- **the documents:** finished plans that no document covers, missing `keywords` and summaries, questions for `benchmark` that are out of date, and last, long sections
 - **the last 30 days of [real use](#usage-in-real-work),** once there are 10 searches: words that missed, `--full`, and long documents that are often opened whole
 
 It shows five suggestions, and `--all` shows the rest. It never changes your files, and fails only when docplan can't work.
 
 ## Claude Code hooks
 
-| Hook                          | When                             | What it does                                                                   |
-| ----------------------------- | -------------------------------- | ------------------------------------------------------------------------------ |
-| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that a built plan has no documents |
-| `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                 |
-| `docplan hook terminal-read`  | `PostToolUse`, for `Bash`        | Records which documents a terminal command read, in the background             |
-| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude of the rule files the next step needs, and of `plan show`       |
+| Hook                          | When                                 | What it does                                                                                         |
+| ----------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit`     | Tells Claude what the header is missing, that a phase is done, or that a built plan has no documents |
+| `docplan hook document-read`  | `PostToolUse`, for `Read`            | Records which lines of a document were read, in the background                                       |
+| `docplan hook terminal-read`  | `PostToolUse`, for `Bash`            | Records which documents a terminal command read, in the background                                   |
+| `docplan hook after-compact`  | `SessionStart`, for `compact`        | Reminds Claude of the rule files the next step needs, and of `plan show`                             |
+| `docplan hook new-session`    | `SessionStart`, for `startup\|clear` | Tells Claude the next phase of the branch's plan. Without a plan for the branch, it says nothing     |
+
+A hook can't start a new session or clear one, so you type `/clear`.
 
 The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
 
@@ -468,7 +490,7 @@ node dist/bin.js --help
 
 It is written in TypeScript and published as plain JavaScript, so using it needs no TypeScript.
 
-[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why there are no embeddings, and the ideas that were tried and dropped.
+[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why there are no embeddings, and the ideas that were tried and dropped. [Contributing](CONTRIBUTING.md) says how to try a new one.
 
 ## License
 

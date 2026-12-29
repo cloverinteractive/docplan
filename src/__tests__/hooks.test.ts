@@ -169,6 +169,98 @@ describe('docplan hook after-compact with a plan', () => {
   })
 })
 
+const PLAN_PATH = 'docs/plans/01-forms.md'
+
+const PLAN_HEADER = COMPLETE_DOCUMENT.replace(
+  '---\n# Forms\nText.',
+  'status: in-progress\nbranch: features/forms\nsuggested_model: claude-opus-5-6\n---\n',
+)
+
+type PlanBoxes = {
+  readonly layout: string
+  readonly request: string
+}
+
+/** A plan with two phases. The first has one box ticked already. */
+function toPlanText({ layout, request }: PlanBoxes): string {
+  return `${PLAN_HEADER}# Plan
+
+### 1. The form
+
+- [x] Fields.
+- [${layout}] Layout.
+
+### 2. The request
+
+- [${request}] Send it.
+`
+}
+
+function editPlan(root: string, planText: string, oldText: string, newText: string): string {
+  writeProjectFile(root, PLAN_PATH, planText)
+
+  const hookInput = {
+    tool_name: 'Edit',
+    tool_input: { file_path: join(root, PLAN_PATH), old_string: oldText, new_string: newText },
+  }
+
+  return runCommand(['hook', 'document-saved'], root, () => JSON.stringify(hookInput)).output
+}
+
+describe('docplan hook document-saved with the phases of a plan', () => {
+  it('asks for a new session when an edit ticks the last box of a phase', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const planText = toPlanText({ layout: 'x', request: ' ' })
+    const output = editPlan(root, planText, '- [ ] Layout.', '- [x] Layout.')
+
+    assert.match(output, /Phase \\"1\. The form\\" of 01-forms is done\./)
+    assert.match(output, /type \/clear.*start \\"2\. The request\\" in a new session/)
+  })
+
+  it('says it once, not at each later edit of the plan', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const planText = toPlanText({ layout: 'x', request: ' ' })
+
+    assert.equal(editPlan(root, planText, 'Send.', 'Send it.'), '')
+  })
+
+  it('says nothing while a box is open, or when no phase is left', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const openPhase = toPlanText({ layout: ' ', request: ' ' })
+    const finishedPlan = toPlanText({ layout: 'x', request: 'x' })
+
+    assert.equal(editPlan(root, openPhase, '- [ ] Fields.', '- [x] Fields.'), '')
+    assert.equal(editPlan(root, finishedPlan, '- [ ] Send it.', '- [x] Send it.'), '')
+  })
+
+  it("doesn't guess which phase was edited when the new text is there twice", (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const planText = toPlanText({ layout: 'x', request: ' ' })
+
+    assert.equal(editPlan(root, planText, '- [ ]', '- [x]'), '')
+  })
+})
+
+describe('docplan hook new-session', () => {
+  it("names the next phase of the branch's plan, and says nothing without one", (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      [PLAN_PATH]: toPlanText({ layout: 'x', request: ' ' }),
+    })
+
+    const answer = () => runCommand(['hook', 'new-session'], root).output
+
+    assert.equal(answer(), '')
+
+    execFileSync('git', ['init', '--quiet', '--initial-branch', 'features/forms'], { cwd: root })
+    assert.match(answer(), /"hookEventName":"SessionStart"/)
+    assert.match(answer(), /next phase is \\"2\. The request\\"\..*`docplan plan show`/)
+
+    writeProjectFile(root, PLAN_PATH, toPlanText({ layout: 'x', request: 'x' }))
+    assert.equal(answer(), '')
+  })
+})
+
 describe('docplan check', () => {
   it('fails with one line per problem', (test) => {
     const result = runCommand(['check'], createProject(test, PROJECT_FILES))

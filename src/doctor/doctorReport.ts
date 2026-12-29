@@ -35,7 +35,6 @@ function findSuggestions(project: Project): readonly Suggestion[] {
     ...suggestInstructions(project),
     ...suggestSearchInRules(project),
     ...suggestPlansToDocuments(project),
-    ...suggestShorterSections(project),
     ...suggestKeywords(project),
     ...suggestHooks(project),
     ...suggestFromUsage(project),
@@ -44,6 +43,8 @@ function findSuggestions(project: Project): readonly Suggestion[] {
     ...suggestQuestionFixes(project),
     ...suggestSummaries(project),
     ...suggestQuestions(project),
+    // Last: splitting sections by hand didn't make the search better in our tests.
+    ...suggestShorterSections(project),
   ]
 }
 

@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util'
 import { findProjectProblems } from './checks/checkProject.js'
+import { findQuestionWarnings } from './checks/sectionQuestions.js'
 import { toDoctorReport } from './doctor/doctorReport.js'
 import { runHook } from './hooks.js'
 import { readPackageVersion } from './packageVersion.js'
@@ -66,13 +67,14 @@ Commands:
       --dry-run       Only say what would move
   plan to-docs      Tell your agent how to turn finished plans into documents
       --limit <n>     How many plans at a time (default ${DEFAULT_PLAN_COUNT})
-  benchmark         Measure the search against the project's own questions
+  benchmark         Measure the search against the project's own questions, and say what moved
+      --keep          Compare with the earlier run without replacing it
   usage             Report the searches and document reads of real work, by plan
       --since <date>  Only from this day on, such as 2026-01-05 (UTC)
       --sessions      One line for each session instead
       --missed        Also list the searches that led nowhere
   hook <name>       What Claude Code's hooks call: document-saved, document-read,
-                    terminal-read or after-compact
+                    terminal-read, after-compact or new-session
 
 Options:
   -h, --help     Show this help
@@ -81,6 +83,9 @@ Options:
 
 const WHOLE_NUMBER_PATTERN = /^[1-9]\d*$/
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+const QUESTION_WARNING_TEXT = `These questions find another section first. When that one answers it too, keep the answer in one place. When it
+doesn't, use the question's words in the heading of its own section. Taking the question out doesn't help.`
 
 function toPathPrefix(path: string): string {
   return path.replaceAll('\\', '/').replace(/^\.\//, '')
@@ -112,7 +117,7 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
   const matchQuery = toMatchQuery(question, project.settings.synonyms)
 
   if (matchQuery.length === 0) {
-    throw new Error('Say what to search for, with names and nouns: docplan search "contact form".')
+    throw new Error('Say what to search for: docplan search "how is the contact form sent".')
   }
 
   updateIndex(project, values.rebuild)
@@ -156,13 +161,16 @@ function runList({ commandArguments, folder }: CommandInput): string {
 }
 
 function runBenchmarkCommand({ commandArguments, folder }: CommandInput): string {
-  parseArgs({ args: [...commandArguments], options: {} })
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: { keep: { type: 'boolean', default: false } },
+  })
 
   const project = openProject(folder)
 
   updateIndex(project)
 
-  return runBenchmark(project)
+  return runBenchmark(project, values.keep)
 }
 
 /** Whether a text is a real day, written as 2026-01-05. February 30 would turn into March 2. */
@@ -195,18 +203,27 @@ function runUsage({ commandArguments, folder }: CommandInput): string {
   })
 }
 
+function toListText(items: readonly string[]): string {
+  return items.map((item) => `- ${item}`).join('\n')
+}
+
+/** Only the problems fail it. A question that finds another section is a warning. */
 function runCheck({ commandArguments, folder }: CommandInput): string {
   parseArgs({ args: [...commandArguments], options: {} })
 
-  const problems = findProjectProblems(openProject(folder))
+  const project = openProject(folder)
+  const problems = findProjectProblems(project)
 
   if (problems.length > 0) {
-    const problemList = problems.map((problem) => `- ${problem}`).join('\n')
-
-    throw new Error(`Rule files and docs need attention:\n${problemList}`)
+    throw new Error(`Rule files and docs need attention:\n${toListText(problems)}`)
   }
 
-  return 'Rule files and docs are in order.\n'
+  const warnings = findQuestionWarnings(project)
+
+  const warningsText =
+    warnings.length > 0 ? `\n${QUESTION_WARNING_TEXT}\n${toListText(warnings)}\n` : ''
+
+  return `Rule files and docs are in order.\n${warningsText}`
 }
 
 function runDoctor({ commandArguments, folder }: CommandInput): string {

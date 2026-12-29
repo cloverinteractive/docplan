@@ -4,83 +4,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project } from '../shared/project.js'
-import { splitMarkdown } from '../shared/sections.js'
-import type { Section } from '../shared/sections.js'
 import { MARKDOWN_EXTENSION } from '../shared/sources.js'
 import { findCurrentPlan } from './currentPlan.js'
+import { findNextPhase, readPlanSections, toPhases } from './planPhases.js'
+import type { PlanSection } from './planPhases.js'
 import { isSamePlan, readOpenPlans } from './plans.js'
 import type { Plan } from './plans.js'
-
-// "2. The request" or "Phase 2: the request".
-const PHASE_PATTERN = /^(?:phase\s+)?(\d+)\s*[.:)]/i
-
-// The ways to say that a phase is done: every box ticked, "(done)" in its heading, or a line that starts with
-// "**Built" or "**Done". Not "**Done when", which says what is left to prove.
-const OPEN_BOX_PATTERN = /^\s*[-*] \[ \]/m
-const TICKED_BOX_PATTERN = /^\s*[-*] \[x\]/im
-const DONE_HEADING_PATTERN = /\((?:done|built)\)\s*$/i
-const DONE_LINE_PATTERN = /^\*\*(?:built|done)\b(?! when)/im
-
-const NOT_STARTED_STATUSES = ['draft', 'ready']
-
-type PlanSection = {
-  readonly heading: string
-  readonly body: string
-  readonly startLine: number
-  readonly endLine: number
-  /** Undefined when it isn't a phase. */
-  readonly phaseNumber: number | undefined
-  readonly isDone: boolean
-}
 
 export type ShownPlan = {
   readonly text: string
   readonly path: string
   /** The lines of the plan that are in the text. Undefined when no phase is. */
   readonly phaseLines: { readonly startLine: number; readonly endLine: number } | undefined
-}
-
-function isPhaseDone(heading: string, body: string): boolean {
-  if (OPEN_BOX_PATTERN.test(body)) {
-    return false
-  }
-
-  return (
-    TICKED_BOX_PATTERN.test(body) ||
-    DONE_HEADING_PATTERN.test(heading) ||
-    DONE_LINE_PATTERN.test(body)
-  )
-}
-
-/** The plan's sections. The ones inside a phase are part of it. */
-function toPlanSections(sections: readonly Section[]): readonly PlanSection[] {
-  const groups: Section[][] = []
-
-  for (const section of sections) {
-    const phase = groups.at(-1)?.[0]
-    const isInPhase = phase !== undefined && PHASE_PATTERN.test(phase.heading)
-
-    if (isInPhase && section.trail.startsWith(`${phase.trail} > `)) {
-      groups.at(-1)?.push(section)
-    } else {
-      groups.push([section])
-    }
-  }
-
-  return groups.map((group) => {
-    const heading = group[0]?.heading ?? ''
-    const body = group.map((section) => section.body).join('\n\n')
-    const phaseNumber = PHASE_PATTERN.exec(heading)?.[1]
-
-    return {
-      heading,
-      body,
-      startLine: group[0]?.startLine ?? 1,
-      endLine: group.at(-1)?.endLine ?? 1,
-      phaseNumber: phaseNumber === undefined ? undefined : Number(phaseNumber),
-      isDone: phaseNumber !== undefined && isPhaseDone(heading, body),
-    }
-  })
 }
 
 /** The plan with this number or name, or the one of the current branch, or the only one in progress. */
@@ -105,16 +40,6 @@ function findPlan(project: Project, planName: string): Plan {
   }
 
   return plan
-}
-
-/**
- * The phase to work on: the first open one after the last that is done. An earlier one can wait for something
- * that comes later, such as a release, and it only counts when nothing else is left.
- */
-function findNextPhase(phases: readonly PlanSection[]): PlanSection | undefined {
-  const lastDoneIndex = phases.findLastIndex(({ isDone }) => isDone)
-
-  return phases[lastDoneIndex + 1] ?? phases.find(({ isDone }) => !isDone)
 }
 
 function toOutlineLine(
@@ -157,19 +82,16 @@ export function showPlan(
   const plan = findPlan(project, planName)
   const path = `${project.settings.plansFolder}/${plan.name}${MARKDOWN_EXTENSION}`
   const text = readFileSync(join(project.root, path), 'utf8')
-  const [firstSection, ...otherSections] = toPlanSections(splitMarkdown(text, path))
-  const phases = otherSections.filter((section) => section.phaseNumber !== undefined)
+  const sections = readPlanSections(text, path)
+  const phases = toPhases(sections)
 
-  // Without a mark in any phase, only a plan that hasn't started says which one comes next: the first.
-  const isNextKnown =
-    NOT_STARTED_STATUSES.includes(plan.status) ||
-    phases.some(({ isDone, body }) => isDone || OPEN_BOX_PATTERN.test(body))
-
-  const nextPhase = isNextKnown ? findNextPhase(phases) : undefined
+  // A title without text under it isn't a section, so the first one can be a phase already.
+  const introduction = sections[0]?.phaseNumber === undefined ? sections[0] : undefined
+  const otherSections = sections.filter((section) => section !== introduction)
 
   const shownPhase =
     phaseNumber === undefined
-      ? nextPhase
+      ? findNextPhase(phases, plan.status)
       : phases.find((section) => section.phaseNumber === phaseNumber)
 
   if (phaseNumber !== undefined && shownPhase === undefined) {
@@ -187,7 +109,7 @@ export function showPlan(
     text: [
       `${path}  [${plan.status || 'no status'}]`,
       '',
-      ...(firstSection === undefined ? [] : [firstSection.body, '']),
+      ...(introduction === undefined ? [] : [introduction.body, '']),
       toPhaseIntro(phases, shownPhase, phaseNumber !== undefined),
       '',
       ...phaseTexts,

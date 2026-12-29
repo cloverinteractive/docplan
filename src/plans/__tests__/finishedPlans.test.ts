@@ -105,6 +105,7 @@ describe('docplan plan to-docs', () => {
 
     assert.match(output, /^ {2}May belong in: docs\/forms\.md$/m)
     assert.match(output, /The code wins/)
+    assert.match(output, /End it with a question that it answers, .*: one from the plan/)
   })
 
   it('leaves out a plan that names a document that exists, or none', (test) => {

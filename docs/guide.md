@@ -83,6 +83,11 @@ change it after reading only that folder.
 
 - **Write what the code doesn't show:** rules, limits, how parts work together, and why. A list of names and files is
   found faster in the code, and goes out of date.
+- **Name the constant next to its rule,** such as "up to 4 photos (`MAX_PHOTOS`)". Whoever needs the code can grep for it
+  instead of guessing its name.
+- **End a section with a question that it answers,** in everyday words, such as "How many pictures can a job have?". People
+  don't search with the words of the document. In our tests, more searches found the right section with it.
+  `docplan check` warns when the question finds another section first.
 - **One topic per section,** under a heading with the words that someone would type.
 - **Put the whole answer in one section.** An agent that finds it there can stop. The search returns it without its
   neighbors, so it has to make sense alone.
@@ -92,8 +97,10 @@ change it after reading only that folder.
   Keep them specific: a common word, such as "list", brings the document up for questions about something else.
 - **Look at what missed.** `docplan usage --missed` lists the searches that worked only with other words. Those words are
   good `keywords`.
-- **Ask what to improve first.** `docplan doctor` names the longest sections, the documents without `keywords`, and the
-  rules that name documents but not the search.
+- **Ask what to improve first.** `docplan doctor` names the rules that name documents but not the search, and the
+  documents without `keywords`.
+- **Check what a new document took from others.** Run `docplan benchmark` before you write it, and `benchmark --keep`
+  after: it lists the questions that moved.
 - **Describe how it is now.** Git has the history.
 - **Keep a section called "Why it is this way"** for choices that look like mistakes. Without it, an agent will
   helpfully undo them.
@@ -102,8 +109,10 @@ change it after reading only that folder.
 
 - **One plan is one pull request,** in phases that each leave the project working.
 - **End every phase with "Done when":** a result that you can check without reading the code.
-- **Start each plan in a new session.** The plan says what to read first, so nothing from the last conversation is
-  needed.
+- **List the questions that each phase will answer,** in everyday words. Whoever plans it knows what people will ask, and
+  the questions go into the documents with the result.
+- **Start each plan, and each of its phases, in a new session.** The plan says what to read first, so nothing from the
+  last conversation is needed. In Claude Code, hooks remind you at the end of a phase and find the next one.
 - **Review between phases.** A wrong turn costs one phase instead of the whole plan.
 - **Change the plan when the work proves it wrong,** then go on.
 - **Mark each finished phase.** Then `docplan plan show` gives the next one, and nobody reads the whole plan again.

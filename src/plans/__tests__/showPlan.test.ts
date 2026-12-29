@@ -140,6 +140,19 @@ describe('docplan plan show', () => {
     assert.match(runCommand(['plan', 'show', '1'], root).output, /has no numbered phases/)
   })
 
+  it('finds the first phase right under a title without text', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/plans/01-forms.md':
+        '---\nstatus: in-progress\n---\n# Forms\n\n### 1. One\n- [x] A.\n\n### 2. Two\n- [ ] B.\n',
+    })
+
+    const { output } = runCommand(['plan', 'show'], root)
+
+    assert.match(output, /isn't done:\n\n.*\n### 2\. Two/)
+    assert.match(output, /1\. One {2}\[done\]$/m)
+  })
+
   it('counts the phase as read', (test) => {
     const root = createProject(test, PROJECT_FILES)
 

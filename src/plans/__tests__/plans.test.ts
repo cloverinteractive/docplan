@@ -179,7 +179,7 @@ describe('docplan plan', () => {
 
     assert.match(
       runCommand(['plan', 'new', 'Contact form', '--branch', 'features/contact'], root).output,
-      /^Created docs\/plans\/01-contact-form\.md/,
+      /^Created docs\/plans\/01-contact-form\.md.* write the questions that people will ask/,
     )
 
     assert.match(

@@ -39,6 +39,8 @@ What this plan builds, and why.
 
 **Done when:** the result that proves it.
 
+**Questions it answers:** what people will ask about the result, in everyday words. They go into the documents with it.
+
 ## Risks
 
 - What could go wrong, and how to notice.

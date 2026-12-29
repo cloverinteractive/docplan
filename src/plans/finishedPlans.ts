@@ -164,8 +164,8 @@ function toBenchmarkText({ root, settings }: Project): string {
   const prefix = toCommandPrefix(root)
 
   return existsSync(join(root, settings.questionsFile))
-    ? `- Run ${prefix} benchmark before you write anything, and again at the end. When fewer questions are found or the
-  tokens grow by more than 1%, shorten or undo what you wrote.
+    ? `- Run ${prefix} benchmark before you write anything, and ${prefix} benchmark --keep after each change. It lists the
+  questions that moved, and what comes first now. When it says that it got worse, shorten or undo what you wrote.
 - Search for each new fact with other words than the text has. It has to come first.
 `
     : `- Search for each new fact with other words than the text has. It has to come first.
@@ -189,14 +189,15 @@ function toSteps(project: Project): string {
 2. Pick the facts that someone will need and can't see quickly in the code or its comments: rules, limits, how parts
    work together, and why it is this way. Leave out names on their own, phases, tasks, tests, and ideas that weren't
    built. Often few facts are left, or none.
-3. Run ${prefix} search "<names and nouns>" for each fact. Drop the ones that a document already says.
+3. Run ${prefix} search "<a question it answers>" for each fact. Drop the ones that a document already says.
 4. Compare what is left with the code. The code wins: plans change while they are built, and later plans change them
    again. Leave out what you can't confirm, and tell the user about it.
 5. Add each fact to the document that already covers its subject. Rule files are read whole in every session, so they
    only get rules, never how something works. When no document covers it, write a new one, for a feature and not for
    a plan:
 ${toPlacesText(project)}
-   One topic per heading, short, with the words that people would search for. ${headerText}
+   One topic per heading, short. End it with a question that it answers, as people would ask it: one from the plan,
+   when the plan has it and the text really answers it. ${headerText}
    Only use "keywords" that no other subject has: a common one, such as "list", hides other documents.
 6. Add "docs" to the plan's own header, with the paths of the documents that cover it and commas between them, or
    "none" when nothing was worth keeping. A plan without a header needs one: "---", that line, and "---" at the top.

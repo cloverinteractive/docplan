@@ -21,6 +21,7 @@ const HOOKS_TO_ADD: readonly HookToAdd[] = [
   { event: 'PostToolUse', matcher: 'Read', name: 'document-read', isAsync: true },
   { event: 'PostToolUse', matcher: 'Bash', name: 'terminal-read', isAsync: true },
   { event: 'SessionStart', matcher: 'compact', name: 'after-compact', isAsync: false },
+  { event: 'SessionStart', matcher: 'startup|clear', name: 'new-session', isAsync: false },
 ]
 
 export type SettingsChange = {

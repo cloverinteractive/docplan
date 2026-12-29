@@ -36,6 +36,7 @@ describe('createPlan', () => {
 
     assert.match(text, /^# Contact form$/m)
     assert.match(text, /\*\*Done when:\*\*/)
+    assert.match(text, /\*\*Questions it answers:\*\*/)
   })
 
   it('numbers after the highest plan, archived ones included', (test) => {

@@ -23,10 +23,16 @@ export type Section = {
   readonly endLine: number
 }
 
+type Heading = {
+  readonly level: number
+  readonly text: string
+}
+
 type LineRange = {
   readonly lines: readonly string[]
   readonly path: string
-  readonly headingTrail: readonly string[]
+  /** The headings that the range is under, its own last. */
+  readonly openHeadings: readonly Heading[]
   readonly startIndex: number
   /** The line after the last one. */
   readonly endIndex: number
@@ -95,7 +101,7 @@ export function readOpenFence(line: string, openFence: string | undefined): stri
 function toSection({
   lines,
   path,
-  headingTrail,
+  openHeadings,
   startIndex,
   endIndex,
 }: LineRange): Section | undefined {
@@ -112,8 +118,11 @@ function toSection({
 
   return {
     path,
-    heading: isHeadingFirst ? (headingTrail.at(-1) ?? '') : '',
-    trail: headingTrail.filter((heading) => heading.length > 0).join(' > '),
+    heading: isHeadingFirst ? (openHeadings.at(-1)?.text ?? '') : '',
+    trail: openHeadings
+      .map(({ text }) => text)
+      .filter((text) => text.length > 0)
+      .join(' > '),
     body: sectionLines.slice(0, lastContentOffset + 1).join('\n'),
     startLine: startIndex + 1,
     endLine: startIndex + lastContentOffset + 1,
@@ -129,7 +138,7 @@ export function splitMarkdown(text: string, path: string): readonly Section[] {
   const lines = text.split('\n')
   const bodyStart = findBodyStart(lines)
   const ranges: LineRange[] = []
-  let headingTrail: readonly string[] = []
+  let openHeadings: readonly Heading[] = []
   let startIndex = bodyStart
   let openFence: string | undefined
 
@@ -146,15 +155,20 @@ export function splitMarkdown(text: string, path: string): readonly Section[] {
       continue
     }
 
-    ranges.push({ lines, path, headingTrail, startIndex, endIndex: lineIndex })
+    ranges.push({ lines, path, openHeadings, startIndex, endIndex: lineIndex })
 
     const headingLevel = headingMatch[1]?.length ?? 1
 
-    headingTrail = [...headingTrail.slice(0, headingLevel - 1), headingMatch[2] ?? '']
+    // By level, not by position: a document can skip one, such as ### right after #.
+    openHeadings = [
+      ...openHeadings.filter(({ level }) => level < headingLevel),
+      { level: headingLevel, text: headingMatch[2] ?? '' },
+    ]
+
     startIndex = lineIndex
   }
 
-  ranges.push({ lines, path, headingTrail, startIndex, endIndex: lines.length })
+  ranges.push({ lines, path, openHeadings, startIndex, endIndex: lines.length })
 
   return ranges.map((range) => toSection(range)).filter((section) => section !== undefined)
 }

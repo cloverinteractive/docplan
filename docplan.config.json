@@ -1,3 +1,4 @@
 {
-  "withoutHeader": ["README.md", "docs/decisions.md", "docs/guide.md"]
+  "files": ["README.md", "CONTRIBUTING.md"],
+  "withoutHeader": ["README.md", "CONTRIBUTING.md", "docs/decisions.md", "docs/guide.md"]
 }
