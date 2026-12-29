@@ -220,7 +220,7 @@ describe('docplan search in a long section', () => {
 
     assert.match(
       runCommand(['search', 'zebra'], root).output,
-      /^docs\/post\.md:\d{2,}-123 {2}Post office {2}\(part of 1-123\)\n.*\[zebra\]/,
+      /^docs\/post\.md:\d{2,}-123 {2}Post office {2}\(part of 1-123\)\n[\s\S]*\nA zebra stamp costs more\.\n$/,
     )
 
     // Only the heading has the word, so no part is better than the others.
@@ -249,6 +249,49 @@ describe('docplan search in a long section', () => {
     assert.match(output, /^miss .* zebra\n +other lines of the right section: #1$/m)
     assert.match(output, /^Missed: 0 ranked too low, 0 without a match, 1 at other lines$/m)
     assert.match(benchmark('giraffe').errorOutput, /no line with "giraffe" under "Post office"/)
+  })
+})
+
+describe('what docplan search prints', () => {
+  const FILES = {
+    'docplan.config.json': '{}',
+    'docs/letters.md': '# Letter\nIt goes out.\n\nAt nine.\n## Letter box\nIt comes in.\n',
+  }
+
+  it('gives the text of the best section, and only the lines of the others', (test) => {
+    const root = createProject(test, FILES)
+
+    assert.equal(
+      runCommand(['search', 'letter nine'], root).output,
+      [
+        'docs/letters.md:1-4  Letter',
+        '# Letter\nIt goes out.\n\nAt nine.',
+        '',
+        'Other matches, by their lines:',
+        '',
+        'docs/letters.md:5-6  Letter > Letter box',
+        '    ## [Letter] box It comes in.',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('gives only the lines with --brief, which --full contradicts', (test) => {
+    const root = createProject(test, FILES)
+    const { output } = runCommand(['search', 'letter', '--brief'], root)
+
+    assert.doesNotMatch(output, /Other matches|^# Letter/m)
+    assert.equal(readFoundPaths(output).length, 2)
+    assert.match(runCommand(['search', 'a', '--brief', '--full'], root).errorOutput, /opposite/)
+  })
+
+  it('gives only the lines of a best section that is very long', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/letters.md': `# Letter\n${'The letter goes out.\n'.repeat(500)}`,
+    })
+
+    assert.ok(runCommand(['search', 'letter'], root).output.length < 1000)
   })
 })
 

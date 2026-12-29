@@ -4,20 +4,28 @@ const START_MARK = '<!-- docplan:start -->'
 const END_MARK = '<!-- docplan:end -->'
 
 export function toInstructions(commandPrefix: string, plansFolder: string): string {
+  // Someone who had the project before docplan was added has to install it.
+  const isNpxCommand = commandPrefix.startsWith('npx')
+
   return `${START_MARK}
 
 ## Finding and writing docs
 
 - Search before reading a document whole: \`${commandPrefix} search "<names and nouns>"\` prints the best
-  sections as \`path:start-end\`. Read only those lines, and search again with other words when they miss.
+  section, and the next ones as \`path:start-end\`. Read only those lines, and search again with other words when they
+  miss. Add \`--path <folder>\` when you know the area, \`--full\` for several whole sections, or \`--brief\` for only the
+  places.${isNpxCommand ? ' When npm says that it is missing, run `npm install` once.' : ''}
 - When you write or rewrite a document, add \`keywords\` to its header: words that people would search for and its
   text doesn't use. Add one too when other words find what the first ones missed.
 - A pair of words that several documents need goes in \`synonyms\`, in \`docplan.config.json\`. Never add words that
   only a plan uses.
 - \`${commandPrefix} list\` shows every document with its status and summary.
 - Plans live in \`${plansFolder}/\`. Create one with \`${commandPrefix} plan new "<title>" --branch <name>\`, then
-  complete its header and its phases. Set \`status\` to \`ready\`, \`in-progress\` or \`built\` as it moves, and add
-  \`pr\` once there is a pull request.
+  complete its header and its phases. Set \`status\` to \`ready\`, \`in-progress\` or \`built\` as it moves, tick what is
+  done, and add \`pr\` once there is a pull request.
+- To go on with a plan, \`${commandPrefix} plan show\` prints the phase to work on. Don't read it whole again.
+- Archived plans aren't searched. When a plan is built, move what stays true to the documents and name them in its
+  \`docs\` field: \`${commandPrefix} plan to-docs\` says how.
 - Whoever writes or rewrites a document updates \`agent\`, \`agent_version\`, \`model\` and \`updated\` in its
   header. A small fix doesn't.
 - \`${commandPrefix} check\` must pass before a commit.

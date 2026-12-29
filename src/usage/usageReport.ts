@@ -41,13 +41,16 @@ const OUTCOME_LABELS: Readonly<Record<SearchOutcome, string>> = {
   'read-at-lines': 'read at the lines found',
   'read-whole': 'read whole',
   'read-elsewhere': 'read somewhere else',
+  'only-printed': 'only what it printed',
   'nothing-read': 'nothing read',
   'not-known': 'not known',
 }
 
 const NOTES = `"Saved" is an estimate: what the searches and the reads took, against reading the same documents whole
 once in each session. It needs ${FEWEST_DOCUMENTS} documents or more. Nobody can know what the agent would have read
-without docplan. Tokens are characters / 4. Agents without a hook only have their searches counted.`
+without docplan. "10 to 40%": 10 with the documents that were opened, as in "Whole docs", and 40 with the ones whose
+text a search printed too, if each of those had the answer. Tokens are characters / 4. Agents without a hook only
+have their searches counted.`
 
 export type ReportOptions = {
   /** A day, as 2026-01-05, or empty for everything. */
@@ -64,12 +67,27 @@ function toNumberText(value: number): string {
   return value.toLocaleString('en-US')
 }
 
+/** "39%", "10 to 40%" when what a search printed can have been enough, or "-" with too few documents. */
 function toSavedText(totals: UsageTotals): string {
-  const { searchTokens, readTokens, documentCount, wholeTokens } = totals
+  const { documentCount, documentCountWithPrinted, wholeTokens, wholeTokensWithPrinted } = totals
+  const usedTokens = totals.searchTokens + totals.readTokens
+  const toPercent = (tokens: number) => Math.round((1 - usedTokens / tokens) * 100)
 
-  return documentCount < FEWEST_DOCUMENTS
-    ? '-'
-    : `${Math.round((1 - (searchTokens + readTokens) / wholeTokens) * 100)}%`
+  if (documentCountWithPrinted < FEWEST_DOCUMENTS) {
+    return '-'
+  }
+
+  const highestPercent = toPercent(wholeTokensWithPrinted)
+
+  if (documentCount < FEWEST_DOCUMENTS) {
+    return `up to ${highestPercent}%`
+  }
+
+  const lowestPercent = toPercent(wholeTokens)
+
+  return lowestPercent === highestPercent
+    ? `${lowestPercent}%`
+    : `${lowestPercent} to ${highestPercent}%`
 }
 
 function toTableLine(label: string, usage: RecordedUsage): TableLine {

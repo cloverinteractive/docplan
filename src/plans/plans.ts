@@ -7,6 +7,9 @@ import type { Project } from '../shared/project.js'
 import { readHeader } from '../shared/sections.js'
 import { MARKDOWN_EXTENSION, toDoneFolder } from '../shared/sources.js'
 
+/** The status of a plan whose work is done. */
+export const BUILT_STATUS = 'built'
+
 const NUMBER_PATTERN = /^(\d+)-/
 const WHOLE_NUMBER_PATTERN = /^\d+$/
 
@@ -21,9 +24,12 @@ export type Plan = {
   readonly tasks: readonly string[]
   /** The plans that come first, by number or by name. */
   readonly dependencies: readonly string[]
+  /** The documents that say what the plan settled, or "none". */
+  readonly docs: string
 }
 
-function toList(value: string | undefined): readonly string[] {
+/** The items of a header field, which has commas between them. */
+export function toList(value: string | undefined): readonly string[] {
   return (value ?? '')
     .split(',')
     .map((item) => item.trim())
@@ -60,6 +66,7 @@ export function readOpenPlans({ root, settings }: Project): readonly Plan[] {
         pullRequest: (header.pr ?? '').replace('#', ''),
         tasks: toList(header.task),
         dependencies: toList(header.depends_on),
+        docs: header.docs ?? '',
       }
     })
 }
@@ -77,7 +84,7 @@ export function readPlanNumber(planName: string): number | undefined {
 }
 
 /** Whether a dependency means this plan: "3", "03", "03-contact-form" or "03-contact-form.md". */
-function isSamePlan(dependency: string, planName: string): boolean {
+export function isSamePlan(dependency: string, planName: string): boolean {
   return WHOLE_NUMBER_PATTERN.test(dependency)
     ? Number(dependency) === readPlanNumber(planName)
     : dependency === planName || dependency === `${planName}${MARKDOWN_EXTENSION}`

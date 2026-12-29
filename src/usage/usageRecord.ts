@@ -1,12 +1,9 @@
 // Writes down each search and each document read, in .docplan/usage.db. It stays on this computer: git
 // never sees the folder, and nothing is sent anywhere. Apart from the index, which is built again often.
 
-import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readOpenPlans } from '../plans/plans.js'
-import type { Plan } from '../plans/plans.js'
-import { hasTaskId } from '../plans/taskIds.js'
+import { findCurrentPlan } from '../plans/currentPlan.js'
 import type { SectionHit } from '../search/findSections.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
@@ -61,6 +58,8 @@ export type SearchUse = {
   readonly question: string
   readonly pathPrefix: string
   readonly isFull: boolean
+  /** Whether it printed the text of the best hit, and only the lines of the rest. */
+  readonly isBestPrinted: boolean
   readonly hits: readonly SectionHit[]
   /** What the search printed. */
   readonly output: string
@@ -84,28 +83,6 @@ export type TerminalReads = {
 
 export function toUsagePath(root: string): string {
   return join(root, LOCAL_FOLDER, USAGE_FILE)
-}
-
-/** Empty outside a git repository, and when no branch is checked out. */
-function readCurrentBranch(root: string): string {
-  const result = spawnSync('git', ['branch', '--show-current'], { cwd: root, encoding: 'utf8' })
-
-  return result.error || result.status !== 0 ? '' : result.stdout.trim()
-}
-
-/** The open plan that names the current branch, or else one whose task is in the branch's name. */
-function findCurrentPlan(project: Project): Plan | undefined {
-  const openPlans = readOpenPlans(project)
-  const currentBranch = openPlans.length === 0 ? '' : readCurrentBranch(project.root)
-
-  if (currentBranch === '') {
-    return undefined
-  }
-
-  return (
-    openPlans.find(({ branch }) => branch === currentBranch) ??
-    openPlans.find(({ tasks }) => tasks.some((task) => hasTaskId(currentBranch, task)))
-  )
 }
 
 type Row = Readonly<Record<string, SqlValue>>
@@ -143,11 +120,12 @@ export function recordSearch(project: Project, use: SearchUse): void {
   try {
     // The size of each document too: a full search prints the text, so it counts as reading, and that
     // works with every agent.
-    const hits = use.hits.map(({ path, startLine, endLine }) => ({
+    const hits = use.hits.map(({ path, startLine, endLine }, hitIndex) => ({
       path,
       startLine,
       endLine,
       wholeTokens: estimateTokens(readFileSync(join(project.root, path), 'utf8')),
+      ...(use.isBestPrinted && hitIndex === 0 ? { isPrinted: true } : {}),
     }))
 
     addRows(project, 'searches', [

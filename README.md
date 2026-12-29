@@ -18,7 +18,7 @@ flowchart TD
   changed -->|yes| split[Split docs, rules and open plans at their headings]
   split --> index[("Index: .docplan/index.db")]
   changed -->|no| index
-  index --> hits["The 5 best sections, as path:start-end"]
+  index --> hits["The best section, and the next 4 as path:start-end"]
   hits --> slice[The agent reads only those lines]
   slice --> enough{Enough?}
   enough -->|no: other words| search
@@ -30,7 +30,13 @@ What the agent sees:
 ```console
 $ docplan search "contact dialog" --limit 2
 agents/routing.md:38-48  2. Routing and document head > 2.2 The contact dialog
-    ## 2.2 The [contact] [dialog] `/[contact]` is a [dialog] over another page. - Links to it use...
+## 2.2 The contact dialog
+
+`/contact` is a dialog over another page.
+
+- Links to it use...
+
+Other matches, by their lines:
 
 DESIGN.md:151-161  Design > Components > Contact dialog
     ### [Contact] [dialog] - `725px` at most, white, radius `4px`, shadow `1px 3px 15px 2px rgb(0 0 0...
@@ -62,7 +68,7 @@ Some of the website's questions:
 | "form drafts localStorage" | 560 tokens       | 428 tokens   | 24%   |
 
 - **The longer your documents, the more it saves.** With a few short files, you may not need it.
-- **The instructions it adds to `AGENTS.md` cost about 290 tokens a session.**
+- **The instructions it adds to `AGENTS.md` cost about 410 tokens a session.**
 - **These are estimates,** at four characters a token, from two projects. They cover finding an answer in the docs, not a whole session with an agent. The comparison assumes that the agent would open the right file at the first try.
 
 Your project will give other numbers. [`docplan usage`](#usage-in-real-work) shows them for real work. To test the search with questions of your own, write `docplan.questions.json` and run `docplan benchmark`:
@@ -113,6 +119,8 @@ Releases are also copied to [GitHub Packages](https://github.com/cloverinteracti
 
 Run it again after an update: it only changes what is missing or out of date.
 
+Anyone who joins only runs `npm install`: the first search builds the index. That includes people who had the project before you added docplan.
+
 It doesn't decide whether your plans go in git. To keep them on your machine, add `docs/plans/` to `.gitignore`.
 
 ## Starter rules
@@ -154,29 +162,42 @@ The last three are hooks, which each agent does in its own way. With another age
 
 ## Commands
 
-| Command                             | What it does                                              | Options                                    |
-| ----------------------------------- | --------------------------------------------------------- | ------------------------------------------ |
-| [`init`](#install)                  | Shows what setting up docplan would change, or changes it | `--write`, `--starter`                     |
-| [`search "<words>"`](#search)       | Prints the sections that match best                       | `--limit`, `--path`, `--full`, `--rebuild` |
-| [`list`](#search)                   | Lists the documents with their status and summary         | `--path`                                   |
-| [`check`](#checks)                  | Checks the document headers and the rule files            |                                            |
-| [`doctor`](#suggestions)            | Suggests what would help agents find things               | `--all`                                    |
-| [`plan new <title>`](#plans)        | Creates the next numbered plan                            | `--branch`                                 |
-| [`plan list`](#plans)               | Lists the open plans, and what each one waits for         |                                            |
-| [`plan archive`](#plans)            | Moves the merged plans to the `done` folder               | `--dry-run`                                |
-| [`benchmark`](#what-to-expect)      | Tests the search with your own questions                  |                                            |
-| [`usage`](#usage-in-real-work)      | Reports the searches and document reads of real work      | `--since`, `--sessions`, `--missed`        |
-| [`hook <name>`](#claude-code-hooks) | What Claude Code's hooks call. You don't run it yourself  |                                            |
+| Command                                           | What it does                                               | Options                                               |
+| ------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
+| [`init`](#install)                                | Shows what setting up docplan would change, or changes it  | `--write`, `--starter`                                |
+| [`search "<words>"`](#search)                     | Prints the best section, and where the next ones are       | `--limit`, `--path`, `--full`, `--brief`, `--rebuild` |
+| [`list`](#search)                                 | Lists the documents with their status and summary          | `--path`                                              |
+| [`check`](#checks)                                | Checks the document headers and the rule files             |                                                       |
+| [`doctor`](#suggestions)                          | Suggests what would help agents find things                | `--all`                                               |
+| [`plan new <title>`](#plans)                      | Creates the next numbered plan                             | `--branch`                                            |
+| [`plan list`](#plans)                             | Lists the open plans, and what each one waits for          |                                                       |
+| [`plan show [plan]`](#plans)                      | Prints the phase to work on                                | `--phase`                                             |
+| [`plan archive`](#plans)                          | Moves the merged plans to the `done` folder                | `--dry-run`                                           |
+| [`plan to-docs [plan]`](#from-plans-to-documents) | Tells your agent how to turn finished plans into documents | `--limit`                                             |
+| [`benchmark`](#what-to-expect)                    | Tests the search with your own questions                   |                                                       |
+| [`usage`](#usage-in-real-work)                    | Reports the searches and document reads of real work       | `--since`, `--sessions`, `--missed`                   |
+| [`hook <name>`](#claude-code-hooks)               | What Claude Code's hooks call. You don't run it yourself   |                                                       |
 
 `docplan --help` explains each option.
 
 ## Search
 
 ```sh
-docplan search "contact form"                   # the best sections, as path:start-end
-docplan search "contact form" --limit 1 --full  # the best one, printed whole
-docplan list --path docs/plans/                 # every document, with its status and summary
+docplan search "contact form"          # the best section, and the next ones as path:start-end
+docplan search "contact form" --full   # several sections, printed whole
+docplan search "contact form" --brief  # only where they are
+docplan list --path docs/plans/        # every document, with its status and summary
 ```
+
+It prints the text of the best one, up to about 800 tokens, so an agent often needs no second step. Which option fits:
+
+| When                                  | Use                                              |
+| ------------------------------------- | ------------------------------------------------ |
+| You know the area, such as the API    | `search "<words>" --path api/`                   |
+| You need several whole sections       | `search "<words>" --full`                        |
+| You only want to see where things are | `search "<words>" --brief`                       |
+| You don't know which documents exist  | `list`                                           |
+| You go on with a plan                 | [`plan show`](#plans), instead of the whole plan |
 
 `--full` prints the best section whole, and the next ones while they fit in about 2,000 tokens. Of the rest it gives the lines, to read only if they are needed.
 
@@ -270,6 +291,7 @@ docplan usage --missed            # also the searches that worked only with othe
 ```
 
 - **"Saved" is an estimate:** the tokens that searches and reads took, against reading the same documents whole, once in each session. Nobody can know what the agent would have read without docplan. With fewer than three documents it shows `-`: one of them would decide it.
+- **"10 to 40%" is a range.** A search prints the text of its best section, and nobody knows if that was the answer. The first number counts only the documents that were opened. The second also counts the ones a search printed a part of, as if each had the answer.
 - **"Search tokens" is what docplan itself costs,** whatever was saved. `--full` can be most of it.
 - **Plans and rule files aren't in the table,** because an agent reads them with docplan or without it. Their tokens are below it. Until 0.2.0, plans were in the table: what was recorded then is counted in the new way too.
 - **Your numbers are yours.** They depend on your documents, your agent and the work.
@@ -291,6 +313,7 @@ A plan is a markdown file that says what will be built, in which phases, and how
 ```sh
 docplan plan new "Contact form" --branch features/contact  # docs/plans/01-contact-form.md
 docplan plan list                                          # the open ones, and what each waits for
+docplan plan show                                          # the phase to work on, for this branch
 docplan plan archive --dry-run                             # says which merged ones would move
 docplan plan archive                                       # moves them to docs/plans/done/
 ```
@@ -309,6 +332,8 @@ flowchart TD
 
 You or the agent set the status in the plan's header. Archiving keeps finished plans out of the search, so old decisions don't compete with the current docs. Run it by hand or from a git hook, such as `post-merge`.
 
+`plan show` prints the plan's introduction, the next phase that isn't done and the lines of everything else, so an agent doesn't read a long plan again to go on. A phase has a number in its heading, such as `### 2. The request`. It is done when all its boxes are ticked, its heading ends in "(done)", or one of its lines starts with "**Built".
+
 `plan new` fills in what it can know. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
 
 These header fields drive the rest:
@@ -320,8 +345,22 @@ These header fields drive the rest:
 | `pr`         | `23`               | Archived once a commit on a main branch ends in `(#23)`, or merges that pull request          |
 | `branch`     | `features/contact` | Archived once a merge commit names the branch and the status is `built`                       |
 | `task`       | `ABC-12`           | The same, with a task id in a commit's subject or a merged branch's name. Several: use commas |
+| `docs`       | `docs/forms.md`    | The documents that say what the plan settled, or `none`                                       |
 
-A plan needs one of the last three. A squash merge doesn't name its branch, so a plan merged that way needs its `pr`. With a `pr`, the status doesn't matter.
+A plan needs a `pr`, a `branch` or a `task`. A squash merge doesn't name its branch, so a plan merged that way needs its `pr`. With a `pr`, the status doesn't matter.
+
+### From plans to documents
+
+Archived plans aren't searched, and plans often stay on one computer. What they settled has to reach a document, or everyone else has to find it out again.
+
+```sh
+docplan plan to-docs     # the oldest finished plans that no document covers, and what to do with them
+docplan plan to-docs 12  # only that one
+```
+
+Ask your agent to run it and follow it. docplan has no AI, so it doesn't write the documents: it finds the plans, suggests the documents where each one may belong, and gives the steps. The agent keeps what is still true, checks it against the code, and names the documents in the plan's `docs`. It works in a project that has plans and no documents, a few plans at a time.
+
+After that, Claude Code is reminded when a plan becomes `built`, `plan archive` says which plans have no document, and `docplan doctor` counts them.
 
 ## Checks
 
@@ -348,19 +387,19 @@ docplan works here, with 61 documents in the index.
 It looks at:
 
 - **the setup:** the instructions for agents, Claude Code's hooks, and markdown that isn't in the index
-- **the documents:** long sections, missing `keywords` and summaries, and questions for `benchmark` that are out of date
+- **the documents:** finished plans that no document covers, long sections, missing `keywords` and summaries, and questions for `benchmark` that are out of date
 - **the last 30 days of [real use](#usage-in-real-work),** once there are 10 searches: words that missed, `--full`, and long documents that are often opened whole
 
 It shows five suggestions, and `--all` shows the rest. It never changes your files, and fails only when docplan can't work.
 
 ## Claude Code hooks
 
-| Hook                          | When                             | What it does                                                                        |
-| ----------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
-| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that it names a model that isn't in use |
-| `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                      |
-| `docplan hook terminal-read`  | `PostToolUse`, for `Bash`        | Records which documents a terminal command read, in the background                  |
-| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again                                         |
+| Hook                          | When                             | What it does                                                                   |
+| ----------------------------- | -------------------------------- | ------------------------------------------------------------------------------ |
+| `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that a built plan has no documents |
+| `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                 |
+| `docplan hook terminal-read`  | `PostToolUse`, for `Bash`        | Records which documents a terminal command read, in the background             |
+| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again, and to go on with `plan show`     |
 
 The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
 

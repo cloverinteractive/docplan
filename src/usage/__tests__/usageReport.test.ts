@@ -3,7 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
-import { createProject } from '../../shared/__tests__/temporaryProject.js'
+import { createProject, writeProjectFile } from '../../shared/__tests__/temporaryProject.js'
 import { writeRows } from '../../shared/sqlite.js'
 import { toUsagePath } from '../usageRecord.js'
 
@@ -56,7 +56,7 @@ describe('docplan usage', () => {
     )
 
     assert.match(output, /^No plan +2 +\d+ +3 \(1\) +\d+ +\d+ +\d+%$/m)
-    assert.match(output, /^After a search: 1 nothing read, 1 read at the lines found\.$/m)
+    assert.match(output, /^After a search: 1 only what it printed, 1 read at the lines found\.$/m)
     assert.match(output, /^Reads of rule files: 1, again in the same session: 0, /m)
     assert.match(output, /is an estimate/)
     // What was searched is only shown when asked.
@@ -117,6 +117,23 @@ describe('docplan usage', () => {
     readDocument(root, 'docs/home.md')
 
     assert.match(runCommand(['usage'], root).output, /^No plan +0 +0 +2 \(1\) +\d+ +\d+ +-$/m)
+  })
+
+  it('gives a range when a search printed text of documents that nobody opened', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const readSaved = () => /^No plan .* {2}(\S.*)$/m.exec(runCommand(['usage'], root).output)?.[1]
+
+    runCommand(['search', 'sending'], root)
+    runCommand(['search', 'home'], root)
+    runCommand(['search', 'about'], root)
+    assert.match(readSaved() ?? '', /^up to \d+%$/)
+
+    readDocument(root, 'docs/home.md')
+    readDocument(root, 'docs/about.md')
+    readDocument(root, 'agents/testing.md')
+    writeProjectFile(root, 'docs/team.md', '# Team\nThree people.\n')
+    readDocument(root, 'docs/team.md')
+    assert.match(readSaved() ?? '', /^-?\d+ to \d+%$/)
   })
 
   it('names the file when the record is damaged, and still searches', (test) => {

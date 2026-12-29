@@ -2,8 +2,8 @@
 // tokens does finding it cost compared with reading the file whole?
 //
 // Tokens are estimated as characters / 4. The model per question:
-// - with search: the command's output, plus the bodies of the hits an agent reads in rank order until it
-//   reaches the expected section. On a miss, the output and the whole expected file.
+// - with search: the command's output, which has the best hit's text, plus the bodies of the next hits that
+//   an agent reads in rank order until it reaches the expected section. On a miss, the output and the whole expected file.
 // - without search: the expected file read whole. This assumes the agent opens the right file first, so
 //   the baseline is never inflated.
 
@@ -17,7 +17,7 @@ import type { Section } from '../shared/sections.js'
 import { DEFAULT_LIMIT, findSections } from './findSections.js'
 import type { SectionHit } from './findSections.js'
 import { findMeaningfulWords, toMatchQuery } from './matchQuery.js'
-import { toHitText } from './resultText.js'
+import { isBestPrinted, toBestText } from './resultText.js'
 
 // SQLite reads a negative limit as no limit.
 const NO_LIMIT = -1
@@ -180,10 +180,11 @@ function measureQuestion(project: Project, expected: Question): Measurement {
   // An agent only sees these. The rest say why a question misses.
   const hits = allHits.slice(0, DEFAULT_LIMIT)
   const wholeFile = readFileSync(join(project.root, path), 'utf8')
-  const searchOutput = hits.map((hit) => toHitText(hit, false)).join('\n')
+  const searchOutput = toBestText(hits)
 
+  // The search has already printed the best one.
   const readBodies = hits
-    .slice(0, rank)
+    .slice(isBestPrinted(hits) ? 1 : 0, rank)
     .map((hit) => hit.body)
     .join('\n')
 

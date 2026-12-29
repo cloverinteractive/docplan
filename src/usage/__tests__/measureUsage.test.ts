@@ -57,7 +57,23 @@ describe('toTotals', () => {
       readTokens: 1300,
       documentCount: 2,
       wholeTokens: 2000,
+      documentCountWithPrinted: 2,
+      wholeTokensWithPrinted: 2000,
     })
+  })
+
+  it('keeps apart the documents that a search only printed a part of', () => {
+    const searches = [
+      toSearch(1, { hits: [{ ...HOME_HIT, isPrinted: true }, FORMS_HIT] }),
+      toSearch(2, { hits: [{ ...FORMS_HIT, isPrinted: true }] }),
+    ]
+
+    const totals = toTotals({ searches, reads: [toRead(3)] })
+
+    assert.equal(totals.wholeTokens, 1000)
+    // The forms were opened too: they count once.
+    assert.equal(totals.wholeTokensWithPrinted, 1400)
+    assert.equal(totals.documentCountWithPrinted, 2)
   })
 
   it('counts only the best document of a search that prints several in full', () => {

@@ -28,14 +28,18 @@ function isPrDescription(plansFolder: string, path: string): boolean {
   return path.startsWith(`${plansFolder}/`) && path.endsWith(PR_SUFFIX)
 }
 
-/** Whether a document is a plan that isn't archived. */
-export function isOpenPlan(plansFolder: string, path: string): boolean {
+/** Whether a document is a plan, archived or not. */
+export function isPlanDocument(plansFolder: string, path: string): boolean {
   return (
     path.startsWith(`${plansFolder}/`) &&
-    !path.startsWith(`${toDoneFolder(plansFolder)}/`) &&
     !isPrDescription(plansFolder, path) &&
     !OTHER_FILES.some((fileName) => path === `${plansFolder}/${fileName}`)
   )
+}
+
+/** Whether a document is a plan that isn't archived. */
+export function isOpenPlan(plansFolder: string, path: string): boolean {
+  return isPlanDocument(plansFolder, path) && !path.startsWith(`${toDoneFolder(plansFolder)}/`)
 }
 
 /** What is wrong with a document's header, one message per problem. */

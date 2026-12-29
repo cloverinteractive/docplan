@@ -5,15 +5,16 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { toCommandPrefix } from '../shared/commandPrefix.js'
 import { PR_SUFFIX } from '../shared/documentHeader.js'
 import type { Project } from '../shared/project.js'
 import { MARKDOWN_EXTENSION, toDoneFolder } from '../shared/sources.js'
-import { readOpenPlans } from './plans.js'
+import { hasDocuments } from './finishedPlans.js'
+import { BUILT_STATUS, readOpenPlans } from './plans.js'
 import type { Plan } from './plans.js'
 import { hasTaskId } from './taskIds.js'
 
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
-const BUILT_STATUS = 'built'
 
 export type MergeState = 'open' | 'merged' | 'merged-but-not-built'
 
@@ -129,7 +130,11 @@ function archivePlan({ root, settings }: Project, plan: Plan, isDryRun: boolean)
     }
   }
 
-  return `${isDryRun ? 'Would move' : 'Moved'} ${planFiles.join(' and ')} to ${toDoneFolder(settings.plansFolder)}/.\n`
+  const movedText = `${isDryRun ? 'Would move' : 'Moved'} ${planFiles.join(' and ')} to ${toDoneFolder(settings.plansFolder)}/.\n`
+
+  return hasDocuments(root, plan.docs)
+    ? movedText
+    : `${movedText}  No document has what it settled yet, and archived plans aren't searched: ${toCommandPrefix(root)} plan to-docs ${plan.name}\n`
 }
 
 /** Moves the merged plans and returns one line for each. Says nothing when there are none. */

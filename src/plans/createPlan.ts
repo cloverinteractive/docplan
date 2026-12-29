@@ -35,7 +35,7 @@ What this plan builds, and why.
 
 ### 1. First phase
 
-What it changes.
+- [ ] What it changes. Tick it when it is done.
 
 **Done when:** the result that proves it.
 

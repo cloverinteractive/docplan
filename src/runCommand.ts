@@ -3,11 +3,18 @@ import { findProjectProblems } from './checks/checkProject.js'
 import { toDoctorReport } from './doctor/doctorReport.js'
 import { runHook } from './hooks.js'
 import { readPackageVersion } from './packageVersion.js'
+import { DEFAULT_PLAN_COUNT } from './plans/finishedPlans.js'
 import { runPlanCommand } from './plans/planCommands.js'
 import { runBenchmark } from './search/benchmark.js'
 import { DEFAULT_LIMIT, findDocuments, findSections } from './search/findSections.js'
 import { toMatchQuery } from './search/matchQuery.js'
-import { toDocumentText, toFullText, toHitText } from './search/resultText.js'
+import {
+  isBestPrinted,
+  toBestText,
+  toBriefText,
+  toDocumentText,
+  toFullText,
+} from './search/resultText.js'
 import { updateIndex } from './search/sectionIndex.js'
 import { initProject } from './setup/initProject.js'
 import { openProject } from './shared/project.js'
@@ -39,10 +46,11 @@ Commands:
   init              Show what setting up docplan here would change
       --starter       Also add starter rules, for a project that has none
       --write         Change it
-  search "<words>"  Print the sections that match best, as path:start-end
+  search "<words>"  Print the section that matches best, and the next ones as path:start-end
       --limit <n>     How many (default ${DEFAULT_LIMIT})
       --path <start>  Only documents whose path starts with this
       --full          Print the best sections whole, as many as fit
+      --brief         Print only where they are
       --rebuild       Build the index again first
   list              List the documents with their status and summary
       --path <start>  Only documents whose path starts with this
@@ -52,8 +60,12 @@ Commands:
   plan new <title>  Create the next numbered plan
       --branch <name>   The branch its work happens on
   plan list         List the open plans, and what each one waits for
+  plan show [plan]  Print the phase to work on. Without a plan, the current branch's
+      --phase <n>     Another phase
   plan archive      Move the merged plans to the done folder
       --dry-run       Only say what would move
+  plan to-docs      Tell your agent how to turn finished plans into documents
+      --limit <n>     How many plans at a time (default ${DEFAULT_PLAN_COUNT})
   benchmark         Measure the search against the project's own questions
   usage             Report the searches and document reads of real work, by plan
       --since <date>  Only from this day on, such as 2026-01-05 (UTC)
@@ -82,12 +94,17 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
       limit: { type: 'string', default: String(DEFAULT_LIMIT) },
       path: { type: 'string', default: '' },
       full: { type: 'boolean', default: false },
+      brief: { type: 'boolean', default: false },
       rebuild: { type: 'boolean', default: false },
     },
   })
 
   if (!WHOLE_NUMBER_PATTERN.test(values.limit)) {
     throw new Error(`--limit must be a whole number above 0, not "${values.limit}".`)
+  }
+
+  if (values.full && values.brief) {
+    throw new Error('--full and --brief ask for opposite things. Use one of them.')
   }
 
   const project = openProject(folder)
@@ -103,9 +120,8 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
   const pathPrefix = toPathPrefix(values.path)
   const hits = findSections(project, { matchQuery, limit: Number(values.limit), pathPrefix })
 
-  const hitsText = values.full
-    ? toFullText(hits)
-    : hits.map((hit) => toHitText(hit, false)).join('\n')
+  const shortText = values.brief ? toBriefText(hits) : toBestText(hits)
+  const hitsText = values.full ? toFullText(hits) : shortText
 
   const output =
     hits.length === 0 ? `No section matches "${question}". Try fewer or other words.\n` : hitsText
@@ -116,6 +132,7 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
     question,
     pathPrefix,
     isFull: values.full,
+    isBestPrinted: !values.full && !values.brief && isBestPrinted(hits),
     hits,
     output,
   })

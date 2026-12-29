@@ -15,6 +15,7 @@ const PLAN = {
   pullRequest: '',
   tasks: [],
   dependencies: [],
+  docs: '',
 }
 
 /** Runs git without the settings of whoever runs the tests: no signing, no hooks. */
@@ -101,7 +102,11 @@ describe('docplan plan', () => {
     const root = createProject(test, {
       'docs/plans/01-squashed.md': toPlanText('status: built', 'pr: 7'),
       'docs/plans/01-squashed.pr.md': 'What changed',
-      'docs/plans/02-merged.md': toPlanText('status: built', 'branch: features/merged'),
+      'docs/plans/02-merged.md': toPlanText(
+        'status: built',
+        'branch: features/merged',
+        'docs: none',
+      ),
       'docs/plans/03-task.md': toPlanText('status: built', 'task: ABC-12'),
       'docs/plans/04-shared.md': toPlanText('status: draft', 'branch: features/merged'),
       'docs/plans/05-open.md': toPlanText('status: ready', 'depends_on: 01, 04, 99'),
@@ -132,7 +137,9 @@ describe('docplan plan', () => {
     const { output } = runCommand(['plan', 'archive'], root)
 
     assert.match(output, /^Moved 02-merged\.md/m)
-    assert.match(output, /^Moved 03-task\.md/m)
+    // Only for the plans that don't say where their knowledge went.
+    assert.doesNotMatch(output, /to-docs 02-merged/)
+    assert.match(output, /^Moved 03-task\.md.*\n {2}No document has .* plan to-docs 03-task$/m)
     assert.match(output, /^04-shared has merged work, but its status is "draft"/m)
     assert.ok(existsSync(join(root, 'docs/plans/done/01-squashed.pr.md')))
 
@@ -180,6 +187,6 @@ describe('docplan plan', () => {
       /^01-contact-form {2}\[draft\] {2}features\/contact$/m,
     )
 
-    assert.match(runCommand(['plan'], root).errorOutput, /plan list or plan archive/)
+    assert.match(runCommand(['plan'], root).errorOutput, /plan archive or plan to-docs/)
   })
 })

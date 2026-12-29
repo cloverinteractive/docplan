@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { runCommand } from '../runCommand.js'
-import { createProject } from '../shared/__tests__/temporaryProject.js'
+import { createProject, writeProjectFile } from '../shared/__tests__/temporaryProject.js'
 
 const COMPLETE_DOCUMENT = `---
 title: Forms
@@ -89,6 +90,30 @@ describe('docplan hook document-saved', () => {
     assert.equal(saveDocument({ root, path: 'docs/gone.md' }), '')
   })
 
+  it('asks for the documents of a plan when it becomes built, and only then', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const path = 'docs/plans/01-forms.md'
+
+    const builtPlan = COMPLETE_DOCUMENT.replace(
+      '---\n#',
+      'status: built\nbranch: features/forms\nsuggested_model: claude-opus-5-6\n---\n#',
+    )
+
+    writeProjectFile(root, path, builtPlan)
+
+    const edit = { root, path, toolName: 'Edit' } as const
+
+    assert.match(
+      saveDocument({ ...edit, newText: 'status: built' }),
+      /This plan is built\..*docplan plan to-docs 01-forms says how/,
+    )
+
+    assert.equal(saveDocument({ ...edit, newText: 'A typo fixed.' }), '')
+
+    writeProjectFile(root, path, builtPlan.replace('---\n#', 'docs: docs/forms.md\n---\n#'))
+    assert.equal(saveDocument({ ...edit, newText: 'status: built' }), '')
+  })
+
   it('never fails on input it does not understand', (test) => {
     const root = createProject(test, PROJECT_FILES)
 
@@ -112,6 +137,22 @@ describe('docplan hook after-compact', () => {
       runCommand(['hook', 'after-compact'], rootWithoutRules).output,
       /AGENTS\.md/,
     )
+  })
+})
+
+describe('docplan hook after-compact with a plan', () => {
+  it("points to the phase of the branch's plan", (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/plans/01-forms.md': '---\nbranch: features/forms\n---\n# Plan\nText.\n',
+    })
+
+    const answer = () => runCommand(['hook', 'after-compact'], root).output
+
+    assert.doesNotMatch(answer(), /plan show/)
+
+    execFileSync('git', ['init', '--quiet', '--initial-branch', 'features/forms'], { cwd: root })
+    assert.match(answer(), /plan is 01-forms: `docplan plan show` prints/)
   })
 })
 

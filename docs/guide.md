@@ -85,8 +85,10 @@ change it after reading only that folder.
   needed.
 - **Review between phases.** A wrong turn costs one phase instead of the whole plan.
 - **Change the plan when the work proves it wrong,** then go on.
-- **Move lasting facts to `docs/` before you merge,** and archive the plan. Old plans describe a project that no longer
-  exists.
+- **Mark each finished phase.** Then `docplan plan show` gives the next one, and nobody reads the whole plan again.
+- **Move lasting facts to `docs/` before you merge,** name the document in the plan's `docs`, and archive the plan. Old
+  plans describe a project that no longer exists, and often only one person has them. For the plans that are already
+  finished, ask your agent to follow `docplan plan to-docs`.
 - **Use `suggested_model`** to run a plan full of decisions with a stronger model, and one that follows a pattern with
   a faster one.
 

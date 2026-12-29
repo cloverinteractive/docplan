@@ -20,6 +20,8 @@ export type FoundSection = {
   readonly startLine: number
   readonly endLine: number
   readonly wholeTokens: number
+  /** Whether a normal search printed its text. Since 0.3.0, for the best one. */
+  readonly isPrinted?: boolean
 }
 
 export type RecordedSearch = Use & {

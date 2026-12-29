@@ -16,6 +16,9 @@ export type UsageTotals = {
   readonly documentCount: number
   /** Those documents read whole. 0 when no read is known. */
   readonly wholeTokens: number
+  /** The same, and also the documents whose text a search printed, which may or may not have helped. */
+  readonly documentCountWithPrinted: number
+  readonly wholeTokensWithPrinted: number
 }
 
 /** What an agent did with the sections that a search found. */
@@ -24,6 +27,7 @@ export type SearchOutcome =
   | 'read-at-lines'
   | 'read-whole'
   | 'read-elsewhere'
+  | 'only-printed'
   | 'nothing-read'
   | 'not-known'
 
@@ -72,16 +76,20 @@ function toSum(numbers: Iterable<number>): number {
 
 /** @param usage without the reads of rule files and plans, which say nothing about the search */
 export function toTotals({ searches, reads }: RecordedUsage): UsageTotals {
-  // Printing sections in full is a way to read them. Only the best one counts as a document that would
-  // have been opened: counting all of them would make the search look better than it is.
-  const fullHits = searches
-    .filter(({ isFull }) => isFull)
-    .flatMap((search) =>
+  const toBestDocuments = (someSearches: readonly RecordedSearch[]) =>
+    someSearches.flatMap((search) =>
       search.hits.slice(0, 1).map(({ path, wholeTokens }) => ({
         document: `${toSessionKey(search)} ${path}`,
         wholeTokens,
       })),
     )
+
+  // Printing sections in full is a way to read them. Only the best one counts as a document that would
+  // have been opened: counting all of them would make the search look better than it is.
+  const fullHits = toBestDocuments(searches.filter(({ isFull }) => isFull))
+
+  // A normal search prints its best one without being asked, so nobody knows if it was the answer.
+  const printedHits = toBestDocuments(searches.filter(({ hits }) => hits[0]?.isPrinted === true))
 
   const openedDocuments = reads.map((read) => ({
     document: `${toSessionKey(read)} ${read.path}`,
@@ -89,9 +97,11 @@ export function toTotals({ searches, reads }: RecordedUsage): UsageTotals {
   }))
 
   // Each document once: whoever reads it whole has it for the rest of the session.
-  const wholeTokensByDocument = new Map(
-    [...fullHits, ...openedDocuments].map(({ document, wholeTokens }) => [document, wholeTokens]),
-  )
+  const toWholeTokens = (documents: typeof openedDocuments) =>
+    new Map(documents.map(({ document, wholeTokens }) => [document, wholeTokens]))
+
+  const wholeTokensByDocument = toWholeTokens([...fullHits, ...openedDocuments])
+  const withPrinted = toWholeTokens([...printedHits, ...fullHits, ...openedDocuments])
 
   return {
     searchCount: searches.length,
@@ -101,6 +111,8 @@ export function toTotals({ searches, reads }: RecordedUsage): UsageTotals {
     readTokens: toSum(reads.map(({ readTokens }) => readTokens)),
     documentCount: wholeTokensByDocument.size,
     wholeTokens: toSum(wholeTokensByDocument.values()),
+    documentCountWithPrinted: withPrinted.size,
+    wholeTokensWithPrinted: toSum(withPrinted.values()),
   }
 }
 
@@ -157,7 +169,11 @@ function toOutcome(
   }
 
   // A session without a single read may belong to an agent that can't record them.
-  return isRecordingReads ? 'nothing-read' : 'not-known'
+  if (!isRecordingReads) {
+    return 'not-known'
+  }
+
+  return search.hits[0]?.isPrinted === true ? 'only-printed' : 'nothing-read'
 }
 
 /** Each search with what followed it, in the order they happened, session by session. */
@@ -198,7 +214,9 @@ export function findMissedSearches(
 ): readonly MissedSearch[] {
   return followedSearches.flatMap(({ search, outcome }, searchIndex) => {
     const next = followedSearches[searchIndex + 1]
-    const isMiss = outcome === 'nothing-read' || search.hits.length === 0
+
+    const isMiss =
+      outcome === 'nothing-read' || outcome === 'only-printed' || search.hits.length === 0
 
     const isNextFound =
       next !== undefined &&

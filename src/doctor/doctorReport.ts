@@ -12,6 +12,7 @@ import {
   suggestShorterSections,
   suggestSummaries,
 } from './documentSuggestions.js'
+import { suggestPlansToDocuments } from './planSuggestions.js'
 import {
   suggestCheck,
   suggestHooks,
@@ -33,6 +34,7 @@ function findSuggestions(project: Project): readonly Suggestion[] {
     ...suggestInstall(project),
     ...suggestInstructions(project),
     ...suggestSearchInRules(project),
+    ...suggestPlansToDocuments(project),
     ...suggestShorterSections(project),
     ...suggestKeywords(project),
     ...suggestHooks(project),
