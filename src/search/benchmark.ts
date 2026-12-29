@@ -112,8 +112,14 @@ function findQuestionProblem(root: string, question: Question): string | undefin
     : `${path} has no line with "${text}" under "${heading}"`
 }
 
-/** Without this, a document that changed would look like a search that misses. */
-function checkQuestions({ root, settings }: Project, questions: readonly Question[]): void {
+/**
+ * The project's questions. Fails when one can't be answered any more: a document that changed would look
+ * like a search that misses.
+ */
+function readCheckedQuestions(project: Project): readonly Question[] {
+  const { root, settings } = project
+  const questions = readQuestions(project)
+
   const problems = questions
     .map((question) => ({ question, problem: findQuestionProblem(root, question) }))
     .filter(({ problem }) => problem !== undefined)
@@ -122,6 +128,13 @@ function checkQuestions({ root, settings }: Project, questions: readonly Questio
   if (problems.length > 0) {
     throw new Error(`${settings.questionsFile} is out of date:\n${problems.join('\n')}`)
   }
+
+  return questions
+}
+
+/** Fails, with the reason, when the questions can't be used. */
+export function checkQuestionsFile(project: Project): void {
+  readCheckedQuestions(project)
 }
 
 /** Whether a search shows the section, with as many results as it gives by default. */
@@ -239,11 +252,10 @@ function toMissesLine(results: readonly Measurement[]): readonly string[] {
 
 /** Runs every question against an index that is already up to date. */
 export function runBenchmark(project: Project): string {
-  const questions = readQuestions(project)
+  const results = readCheckedQuestions(project).map((question) =>
+    measureQuestion(project, question),
+  )
 
-  checkQuestions(project, questions)
-
-  const results = questions.map((question) => measureQuestion(project, question))
   const searchTokens = results.reduce((total, result) => total + result.searchTokens, 0)
   const wholeTokens = results.reduce((total, result) => total + result.wholeTokens, 0)
   const savedPercent = toSavedPercent(searchTokens, wholeTokens)

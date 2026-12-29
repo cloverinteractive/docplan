@@ -8,6 +8,11 @@ export function isNodeProject(root: string): boolean {
   return existsSync(join(root, 'package.json'))
 }
 
+/** Whether docplan is in the project's dependencies, and they are installed. */
+export function isInstalled(root: string): boolean {
+  return existsSync(join(root, 'node_modules', '.bin', 'docplan'))
+}
+
 /**
  * For a person or an agent to type. With --no, npx only runs what is installed: without it, a project
  * whose dependencies are missing would download the package named "docplan" on npm, which isn't this one.

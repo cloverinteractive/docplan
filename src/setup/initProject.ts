@@ -3,7 +3,12 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isNodeProject, toCommandPrefix, toHookPrefix } from '../shared/commandPrefix.js'
+import {
+  isInstalled,
+  isNodeProject,
+  toCommandPrefix,
+  toHookPrefix,
+} from '../shared/commandPrefix.js'
 import { toDateText } from '../shared/dateText.js'
 import { DEFAULT_SETTINGS, findProjectRoot, openProject, SETTINGS_FILE } from '../shared/project.js'
 import type { Settings } from '../shared/project.js'
@@ -165,10 +170,11 @@ function writeChange(root: string, { path, text }: FileChange): void {
 
 function toNextSteps(root: string, hasStarter: boolean): string {
   const prefix = toCommandPrefix(root)
-  const isInstalled = existsSync(join(root, 'node_modules', '.bin', 'docplan'))
 
   const steps = [
-    ...(isNodeProject(root) && !isInstalled ? [`npm install --save-dev ${PACKAGE_NAME}`] : []),
+    ...(isNodeProject(root) && !isInstalled(root)
+      ? [`npm install --save-dev ${PACKAGE_NAME}`]
+      : []),
     ...(hasStarter ? ['Fill in the lines marked TODO in the new files, or delete them'] : []),
     `${prefix} check             see which documents need a header`,
     `${prefix} plan new <title>  write the first plan`,

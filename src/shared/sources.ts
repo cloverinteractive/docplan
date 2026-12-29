@@ -14,6 +14,15 @@ export function toDoneFolder(plansFolder: string): string {
   return `${plansFolder}/done`
 }
 
+export function isRuleFile({ settings }: Project, path: string): boolean {
+  return settings.rules.some(({ core, folder }) => path === core || path.startsWith(`${folder}/`))
+}
+
+/** Whether a document is in the plans folder, archived or not. */
+export function isPlanFile({ settings }: Project, path: string): boolean {
+  return path.startsWith(`${settings.plansFolder}/`)
+}
+
 /** The markdown files in a folder and its subfolders, relative to the project root. */
 export function findMarkdownIn(
   root: string,

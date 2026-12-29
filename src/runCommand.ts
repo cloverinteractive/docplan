@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util'
 import { findProjectProblems } from './checks/checkProject.js'
+import { toDoctorReport } from './doctor/doctorReport.js'
 import { runHook } from './hooks.js'
 import { readPackageVersion } from './packageVersion.js'
 import { runPlanCommand } from './plans/planCommands.js'
@@ -46,6 +47,8 @@ Commands:
   list              List the documents with their status and summary
       --path <start>  Only documents whose path starts with this
   check             Check the document headers and the rule files
+  doctor            Suggest what would help agents find things in this project
+      --all           Every suggestion, not only the most useful ones
   plan new <title>  Create the next numbered plan
       --branch <name>   The branch its work happens on
   plan list         List the open plans, and what each one waits for
@@ -189,6 +192,15 @@ function runCheck({ commandArguments, folder }: CommandInput): string {
   return 'Rule files and docs are in order.\n'
 }
 
+function runDoctor({ commandArguments, folder }: CommandInput): string {
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: { all: { type: 'boolean', default: false } },
+  })
+
+  return toDoctorReport(openProject(folder), values.all)
+}
+
 function runHookCommand({ commandArguments, folder, readInput }: CommandInput): string {
   const { positionals } = parseArgs({
     args: [...commandArguments],
@@ -216,6 +228,7 @@ const COMMANDS = new Map([
   ['search', runSearch],
   ['list', runList],
   ['check', runCheck],
+  ['doctor', runDoctor],
   ['plan', runPlanCommand],
   ['benchmark', runBenchmarkCommand],
   ['usage', runUsage],

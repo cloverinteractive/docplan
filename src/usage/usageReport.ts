@@ -1,6 +1,7 @@
 // The text of `docplan usage`.
 
 import type { Project } from '../shared/project.js'
+import { isPlanFile, isRuleFile } from '../shared/sources.js'
 import {
   countRepeatReads,
   findMissedSearches,
@@ -229,14 +230,6 @@ function toMissedText(followedSearches: readonly FollowedSearch[], { settings }:
     ...lines,
     '',
   ].join('\n')
-}
-
-function isRuleFile({ settings }: Project, path: string): boolean {
-  return settings.rules.some(({ core, folder }) => path === core || path.startsWith(`${folder}/`))
-}
-
-function isPlanFile({ settings }: Project, path: string): boolean {
-  return path.startsWith(`${settings.plansFolder}/`)
 }
 
 function toEmptyText(project: Project, since: string): string {

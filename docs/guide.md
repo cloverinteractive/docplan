@@ -71,6 +71,8 @@ change it after reading only that folder.
 - **Add `keywords`** for words that people use and the text doesn't, and `synonyms` for the ones that apply everywhere.
 - **Look at what missed.** `docplan usage --missed` lists the searches that worked only with other words. Those words are
   good `keywords`.
+- **Ask what to improve first.** `docplan doctor` names the longest sections, the documents without `keywords`, and the
+  rules that name documents but not the search.
 - **Describe how it is now.** Git has the history.
 - **Keep a section called "Why it is this way"** for choices that look like mistakes. Without it, an agent will
   helpfully undo them.

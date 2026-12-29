@@ -160,6 +160,7 @@ The last three are hooks, which each agent does in its own way. With another age
 | [`search "<words>"`](#search)       | Prints the sections that match best                       | `--limit`, `--path`, `--full`, `--rebuild` |
 | [`list`](#search)                   | Lists the documents with their status and summary         | `--path`                                   |
 | [`check`](#checks)                  | Checks the document headers and the rule files            |                                            |
+| [`doctor`](#suggestions)            | Suggests what would help agents find things               | `--all`                                    |
 | [`plan new <title>`](#plans)        | Creates the next numbered plan                            | `--branch`                                 |
 | [`plan list`](#plans)               | Lists the open plans, and what each one waits for         |                                            |
 | [`plan archive`](#plans)            | Moves the merged plans to the `done` folder               | `--dry-run`                                |
@@ -330,6 +331,27 @@ A plan needs one of the last three. A squash merge doesn't name its branch, so a
 - `AGENTS.md` is too long, doesn't link to one of the rule files in `agents/`, or links to one that doesn't exist
 
 Run it before a commit or in CI.
+
+## Suggestions
+
+`docplan check` says what is wrong. `docplan doctor` says what would help, the most useful first:
+
+```console
+$ docplan doctor
+docplan works here, with 61 documents in the index.
+
+1. Rules that name documents, but not the search: api/AGENTS.md.
+   Why: An agent that follows them opens the documents whole.
+   Do: Next to the documents they name, say to run `docplan search "<names and nouns>"` first.
+```
+
+It looks at:
+
+- **the setup:** the instructions for agents, Claude Code's hooks, and markdown that isn't in the index
+- **the documents:** long sections, missing `keywords` and summaries, and questions for `benchmark` that are out of date
+- **the last 30 days of [real use](#usage-in-real-work),** once there are 10 searches: words that missed, `--full`, and long documents that are often opened whole
+
+It shows five suggestions, and `--all` shows the rest. It never changes your files, and fails only when docplan can't work.
 
 ## Claude Code hooks
 
