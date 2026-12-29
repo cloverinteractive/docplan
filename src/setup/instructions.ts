@@ -11,6 +11,9 @@ export function toInstructions(commandPrefix: string, plansFolder: string): stri
 
 ## Finding and writing docs
 
+- Pick one way to look first, not both at once. For how something works, its rules or why it is so, search the docs
+  with docplan. For a name, a constant or where something is in the code, use grep alone. Try the other one only when
+  the first leaves a part of the question open.
 - Search before reading a document whole: \`${commandPrefix} search "<names and nouns>"\` prints the best
   section, and the next ones as \`path:start-end\`. Read only those lines, and search again with other words when they
   miss. Add \`--path <folder>\` when you know the area, \`--full\` for several whole sections, or \`--brief\` for only the
