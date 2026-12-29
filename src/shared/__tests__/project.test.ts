@@ -19,6 +19,18 @@ describe('toSettings', () => {
     assert.deepEqual(settings.synonyms, [['api', 'endpoint']])
   })
 
+  it('indexes the folders where documents go, each one once', () => {
+    const { folders, docsFolders } = toSettings({
+      folders: ['docs'],
+      docsFolders: { 'web/': './web/docs/', '.': 'docs' },
+    })
+
+    assert.deepEqual(folders, ['docs', 'web/docs'])
+    assert.deepEqual(docsFolders, { web: 'web/docs', '.': 'docs' })
+    assert.throws(() => toSettings({ docsFolders: ['docs'] }), /"docsFolders" must be an object/)
+    assert.throws(() => toSettings({ docsFolders: { web: 1 } }), /"docsFolders" must be/)
+  })
+
   it('rejects a misspelled setting and one of the wrong type, by name', () => {
     assert.throws(() => toSettings({ folder: ['docs'] }), /unknown setting folder/)
     assert.throws(() => toSettings({ files: 'README.md' }), /"files" must be a list of paths/)

@@ -173,7 +173,7 @@ describe('docplan doctor', () => {
     )
 
     // The archived plan isn't in the index on purpose, but what it knows should be.
-    assert.match(runDoctor(root), /^1\. Finished plans that name no document: 1\.$/m)
+    assert.match(runDoctor(root), /^1\. Finished plans that may know what no document says: 1\.$/m)
   })
 
   it('counts what check finds, and says when the questions are out of date', (test) => {

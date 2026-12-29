@@ -19,6 +19,11 @@ export type Settings = {
   readonly files: readonly string[]
   /** Folders whose markdown is indexed, subfolders included. */
   readonly folders: readonly string[]
+  /**
+   * Where documents go, by the part of the project they are about, such as { "web": "web/docs" }. "." is for
+   * what concerns the whole project. They are indexed too: `folders` includes them.
+   */
+  readonly docsFolders: Readonly<Record<string, string>>
   readonly plansFolder: string
   /** The branches that finished work is merged into. */
   readonly mainBranches: readonly string[]
@@ -45,6 +50,7 @@ export type Project = {
 export const DEFAULT_SETTINGS: Settings = {
   files: ['README.md'],
   folders: ['docs', 'agents'],
+  docsFolders: {},
   plansFolder: 'docs/plans',
   // One that doesn't exist is skipped.
   mainBranches: ['main', 'master'],
@@ -133,6 +139,24 @@ function readRules(values: Readonly<Record<string, unknown>>): readonly RuleSet[
   }))
 }
 
+function readDocsFolders(values: Readonly<Record<string, unknown>>) {
+  const docsFolders = values.docsFolders ?? DEFAULT_SETTINGS.docsFolders
+
+  if (!isRecord(docsFolders)) {
+    throw toSettingError('docsFolders', 'an object, such as { "web": "web/docs" }')
+  }
+
+  return Object.fromEntries(
+    Object.entries(docsFolders).map(([area, folder]) => {
+      if (typeof folder !== 'string' || toCleanPath(folder) === '') {
+        throw toSettingError('docsFolders', 'an object, such as { "web": "web/docs" }')
+      }
+
+      return [toCleanPath(area), toCleanPath(folder)]
+    }),
+  )
+}
+
 function readPath(
   values: Readonly<Record<string, unknown>>,
   name: 'plansFolder' | 'questionsFile',
@@ -171,9 +195,13 @@ export function toSettings(values: unknown): Settings {
     throw toSettingError('recordUsage', 'true or false')
   }
 
+  const docsFolders = readDocsFolders(values)
+  const folders = [...readPathList(values, 'folders'), ...Object.values(docsFolders)]
+
   return {
     files: readPathList(values, 'files'),
-    folders: readPathList(values, 'folders'),
+    folders: [...new Set(folders)],
+    docsFolders,
     plansFolder: readPath(values, 'plansFolder'),
     mainBranches: readTextList(values, 'mainBranches', 'a list of branch names'),
     synonyms: synonyms.map((group) => group.map((word) => word.toLowerCase())),

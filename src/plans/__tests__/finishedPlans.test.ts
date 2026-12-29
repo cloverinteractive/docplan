@@ -21,11 +21,79 @@ const PROJECT_FILES = {
 }
 
 function toListedPlans(output: string): readonly string[] {
-  return [...output.matchAll(/^- (\S+)/gm)].map((match) => match[1] ?? '')
+  return [...output.matchAll(/^- (\S+\.md) /gm)].map((match) => match[1] ?? '')
 }
 
 describe('docplan plan to-docs', () => {
-  it('lists the finished plans that no document covers, the oldest first', (test) => {
+  it('puts what the documents lack first, with its lines, and says what they probably cover', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/forms.md': '# Forms\n`FORM_OPEN` `FORM_SENT` `formId` `sentAt` `openForm()`\n',
+      'docs/plans/done/01-covered.md':
+        '# Covered\n`FORM_OPEN` `FORM_SENT` `formId` `sentAt` `openForm()` `src/form.ts`\n',
+      'docs/plans/done/02-new.md':
+        '# New\nText.\n## Lists\n`rowCount` `useRows` `ROW_LIMIT` and `formId`.\n## Rest\n`sentAt`\n',
+    })
+
+    const { output } = runCommand(['plan', 'to-docs'], root)
+
+    assert.match(output, /name no document: 2, of which 1 are probably covered\./)
+
+    assert.deepEqual(toListedPlans(output), [
+      'docs/plans/done/02-new.md',
+      'docs/plans/done/01-covered.md',
+    ])
+
+    assert.match(output, /In no document: 3 of its 5 code names, such as `rowCount`, `useRows`/)
+    assert.match(output, /Most of them are in lines 3-4 \(\d+ tokens\)\./)
+    assert.match(output, /Probably covered: documents have all of its 5 code names\./)
+  })
+
+  it('sends documents to the part of the project they are about', (test) => {
+    const files = {
+      'api/docs/forms.md': '# Forms\nText.\n',
+      'docs/plans/done/01-forms.md': '# Forms\nText.\n',
+    }
+
+    const settings = {
+      folders: ['docs', 'api/docs', 'api/agents'],
+      rules: ['api', 'web'].map((area) => ({
+        core: `${area}/AGENTS.md`,
+        folder: `${area}/agents`,
+        maxLines: 200,
+      })),
+    }
+
+    const readPlaces = (moreSettings: object) => {
+      const root = createProject(test, {
+        ...files,
+        'docplan.config.json': JSON.stringify({ ...settings, ...moreSettings }),
+      })
+
+      return runCommand(['plan', 'to-docs'], root).output
+    }
+
+    const guessed = readPlaces({})
+
+    assert.match(guessed, /- api\/docs\/ for what is only about api\/\n {3}- web\/docs\/ for what/)
+    assert.match(guessed, /- docs\/ for what concerns several parts/)
+    assert.match(guessed, /web\/docs isn't indexed yet\./)
+
+    const set = readPlaces({ docsFolders: { web: 'web/notes', '.': 'docs' } })
+
+    assert.match(set, /- web\/notes\/ for what is only about web\//)
+    assert.doesNotMatch(set, /isn't indexed yet/)
+  })
+
+  it('asks to measure with the questions of the project, when it has them', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    assert.doesNotMatch(runCommand(['plan', 'to-docs'], root).output, /benchmark before/)
+    writeProjectFile(root, 'docplan.questions.json', '[]')
+    assert.match(runCommand(['plan', 'to-docs'], root).output, /benchmark before you write/)
+  })
+
+  it('lists the ones without code names from the oldest', (test) => {
     const root = createProject(test, PROJECT_FILES)
     const { output } = runCommand(['plan', 'to-docs'], root)
 
@@ -63,7 +131,7 @@ describe('docplan plan to-docs', () => {
     const root = createProject(test, PROJECT_FILES)
     const { output } = runCommand(['plan', 'to-docs', '--limit', '1'], root)
 
-    assert.match(output, /covers yet: 3\. The oldest one:/)
+    assert.match(output, /name no document: 3, .* Here is the one with the most to add:/)
     assert.equal(toListedPlans(output).length, 1)
 
     assert.deepEqual(toListedPlans(runCommand(['plan', 'to-docs', '3'], root).output), [
@@ -89,7 +157,7 @@ describe('docplan plan to-docs', () => {
 
     assert.equal(exitCode, 0)
     assert.match(output, /^- docs\/plans\/done\/forms\.md .*\n {2}The forms\n\nFor each plan/m)
-    assert.match(output, /write a document in docs\/, one for each feature/)
+    assert.match(output, /- docs\/ for everything\n/)
     assert.equal(existsSync(join(root, 'docs/forms.md')), false)
   })
 

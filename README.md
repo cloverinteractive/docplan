@@ -354,13 +354,25 @@ A plan needs a `pr`, a `branch` or a `task`. A squash merge doesn't name its bra
 Archived plans aren't searched, and plans often stay on one computer. What they settled has to reach a document, or everyone else has to find it out again.
 
 ```sh
-docplan plan to-docs     # the oldest finished plans that no document covers, and what to do with them
+docplan plan to-docs     # the finished plans with the most to add, and what to do with them
 docplan plan to-docs 12  # only that one
 ```
 
-Ask your agent to run it and follow it. docplan has no AI, so it doesn't write the documents: it finds the plans, suggests the documents where each one may belong, and gives the steps. The agent keeps what is still true, checks it against the code, and names the documents in the plan's `docs`. It works in a project that has plans and no documents, a few plans at a time.
+Ask your agent to run it and follow it. docplan has no AI, so it doesn't write the documents. It finds the plans, says which lines to read, and gives the steps. The agent keeps what is still true, checks it against the code, and names the documents in the plan's `docs`. It works in a project that has plans and no documents, a few plans at a time.
 
-After that, Claude Code is reminded when a plan becomes `built`, `plan archive` says which plans have no document, and `docplan doctor` counts them.
+**Not every plan is worth it.** If you update your documents along with the code, most of a plan is already in them, and turning it into another one only costs tokens. So docplan counts the code names in a plan, such as `ROW_LIMIT`, that no document has. When fewer than a quarter are missing, the plan is "probably covered" and comes last. That is a sign, not a proof.
+
+**A new document can also make the search worse,** by coming before a better one. With a [questions file](#what-to-expect), the agent runs `docplan benchmark` before and after, and undoes what doesn't help.
+
+In a project with several parts, say where the documents of each one go. The plans can still be in one folder:
+
+```json
+{ "docsFolders": { "web": "web/docs", "api": "api/docs", ".": "docs" } }
+```
+
+`"."` is for what concerns the whole project. These folders are indexed too, so they don't have to be in `folders`. Without the setting, docplan goes by your `rules`: `web/AGENTS.md` means `web/docs/`.
+
+After that, Claude Code is reminded when a plan becomes `built`, `plan archive` says which plans have no document, and `docplan doctor` counts the ones that may have something to add.
 
 ## Checks
 
@@ -411,6 +423,7 @@ Optional, in `docplan.config.json` at the root of the project:
 | ---------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `files`          | `["README.md"]`                                                      | Single documents to index                                         |
 | `folders`        | `["docs", "agents"]`                                                 | Folders whose markdown is indexed                                 |
+| `docsFolders`    | `{}`                                                                 | [Where new documents go](#from-plans-to-documents), by part       |
 | `plansFolder`    | `docs/plans`                                                         | Plans rank below the docs, and its `done` folder isn't searched   |
 | `mainBranches`   | `["main", "master"]`                                                 | Where finished work is merged. One that doesn't exist is skipped  |
 | `synonyms`       | `[]`                                                                 | Words searched together, such as `[["slider", "carousel"]]`       |
