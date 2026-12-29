@@ -1,7 +1,8 @@
 # Rules and docs that agents follow
 
-What worked while rebuilding a website with coding agents, one plan at a time, together with common good practice. None
-of it was measured, except the search, so treat it as advice to try, not as proof.
+What worked while building a website and a web app with coding agents, one plan at a time, together with common good
+practice. Only the search and a [small test with an agent](../README.md#what-to-expect) were measured, so treat the rest
+as advice to try, not as proof.
 
 **New project?** `docplan init --starter` writes files that follow this guide. **Already have rules?** Go to
 [Splitting the rules you have](#splitting-the-rules-you-have).
@@ -26,6 +27,21 @@ flowchart LR
 
 Rules are read whole because half a rule file is worse than none: an agent can't search for a rule that it doesn't
 know exists. Facts are searched, because the question is known.
+
+## docplan or grep
+
+An agent already has a good way to search code. Send it to the docs only for what the code doesn't say:
+
+| The question                               | Where to look first                |
+| ------------------------------------------ | ---------------------------------- |
+| How does this work? What are its rules?    | `docplan search`                   |
+| Why is it this way?                        | `docplan search`                   |
+| Where is this set? Who calls it?           | grep                               |
+| What is the limit, and which file sets it? | grep, then the docs for the reason |
+| Is this document still right?              | The code                           |
+
+In our test, docplan saved most when one section had the whole answer. It cost more than grep alone when the question was
+about a place in the code. Agents still look in both more often than they need to.
 
 ## Writing AGENTS.md
 
@@ -65,12 +81,19 @@ change it after reading only that folder.
 
 ## Writing documents that the search finds
 
+- **Write what the code doesn't show:** rules, limits, how parts work together, and why. A list of names and files is
+  found faster in the code, and goes out of date.
 - **One topic per section,** under a heading with the words that someone would type.
-- **Make each section make sense alone.** The search returns it without its neighbors.
+- **Put the whole answer in one section.** An agent that finds it there can stop. The search returns it without its
+  neighbors, so it has to make sense alone.
+- **Keep it right.** An agent that finds the answer in the docs may not check the code.
 - **Say each fact once.** A second copy goes out of date, and competes with the first in the results.
 - **Add `keywords`** for words that people use and the text doesn't, and `synonyms` for the ones that apply everywhere.
+  Keep them specific: a common word, such as "list", brings the document up for questions about something else.
 - **Look at what missed.** `docplan usage --missed` lists the searches that worked only with other words. Those words are
   good `keywords`.
+- **Ask what to improve first.** `docplan doctor` names the longest sections, the documents without `keywords`, and the
+  rules that name documents but not the search.
 - **Describe how it is now.** Git has the history.
 - **Keep a section called "Why it is this way"** for choices that look like mistakes. Without it, an agent will
   helpfully undo them.
@@ -83,8 +106,10 @@ change it after reading only that folder.
   needed.
 - **Review between phases.** A wrong turn costs one phase instead of the whole plan.
 - **Change the plan when the work proves it wrong,** then go on.
-- **Move lasting facts to `docs/` before you merge,** and archive the plan. Old plans describe a project that no longer
-  exists.
+- **Mark each finished phase.** Then `docplan plan show` gives the next one, and nobody reads the whole plan again.
+- **Move lasting facts to `docs/` before you merge,** name the document in the plan's `docs`, and archive the plan. Old
+  plans describe a project that no longer exists, and often only one person has them. For the plans that are already
+  finished, ask your agent to follow `docplan plan to-docs`.
 - **Use `suggested_model`** to run a plan full of decisions with a stronger model, and one that follows a pattern with
   a faster one.
 

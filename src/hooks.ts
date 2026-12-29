@@ -2,16 +2,25 @@
 // string when there is nothing to say.
 
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
-import { toCommandPrefix } from './commandPrefix.js'
-import { findHeaderProblems, findModelProblems } from './documentHeader.js'
-import { isRecord, openProject, SETTINGS_FILE } from './project.js'
-import type { Project } from './project.js'
-import { findSources, MARKDOWN_EXTENSION } from './sources.js'
-import { recordDocumentRead } from './usageRecord.js'
+import { basename, dirname, join, relative, sep } from 'node:path'
+import { findCurrentPlan } from './plans/currentPlan.js'
+import { hasDocuments } from './plans/finishedPlans.js'
+import { BUILT_STATUS } from './plans/plans.js'
+import { toCommandPrefix } from './shared/commandPrefix.js'
+import { findHeaderProblems, findModelProblems, isOpenPlan } from './shared/documentHeader.js'
+import { isRecord, openProject, SETTINGS_FILE } from './shared/project.js'
+import type { Project } from './shared/project.js'
+import { readHeader } from './shared/sections.js'
+import { findSources, MARKDOWN_EXTENSION } from './shared/sources.js'
+import { findTerminalReads } from './usage/terminalReads.js'
+import { recordDocumentRead, recordTerminalReads } from './usage/usageRecord.js'
 
 const WHOLE_FILE_TOOL = 'Write'
 const MODEL_LINE_PATTERN = /^model:/m
+const BUILT_LINE_PATTERN = /^status:\s*['"]?built\b/m
+
+const CLAUDE_FILE = 'CLAUDE.md'
+const IMPORT_PATTERN = /(?:^|\s)@(?:\.\/)?(\S+\.md)/g
 
 export type HookInput = {
   /** The JSON Claude Code sends, already parsed. Its format isn't ours, so nothing is assumed. */
@@ -28,6 +37,24 @@ function isAuthoring(toolName: unknown, newText: unknown): boolean {
   const hasNewModel = typeof newText === 'string' && MODEL_LINE_PATTERN.test(newText)
 
   return toolName === WHOLE_FILE_TOOL || hasNewModel
+}
+
+/** Whether this save may have marked a plan as built. Any other edit of a built plan isn't told again. */
+function isMarkedBuilt(toolName: unknown, newText: unknown): boolean {
+  return (
+    toolName === WHOLE_FILE_TOOL ||
+    (typeof newText === 'string' && BUILT_LINE_PATTERN.test(newText))
+  )
+}
+
+function isBuiltWithoutDocuments({ root, settings }: Project, path: string, text: string): boolean {
+  const header = readHeader(text)
+
+  return (
+    isOpenPlan(settings.plansFolder, path) &&
+    header.status === BUILT_STATUS &&
+    !hasDocuments(root, header.docs)
+  )
 }
 
 /** After Claude saves a document, tells it what its header is missing or gets wrong. */
@@ -56,13 +83,38 @@ export function toDocumentSavedAnswer({ data }: HookInput): string {
 
   const problems = [...findHeaderProblems(project.settings, path, text), ...modelProblems]
 
-  if (problems.length === 0) {
-    return ''
+  const reasons = [
+    ...(problems.length > 0
+      ? [
+          `The header of ${path} needs attention: ${problems.join('; ')}. Use the agent, version and model of this session.`,
+        ]
+      : []),
+    ...(isMarkedBuilt(data.tool_name, toolInput.new_string) &&
+    isBuiltWithoutDocuments(project, path, text)
+      ? [
+          `This plan is built. Before its pull request, move what stays true to the documents: ${toCommandPrefix(project.root)} plan to-docs ${basename(path, MARKDOWN_EXTENSION)} says how.`,
+        ]
+      : []),
+  ]
+
+  return reasons.length === 0
+    ? ''
+    : `${JSON.stringify({ decision: 'block', reason: reasons.join(' ') })}\n`
+}
+
+/** Whether the CLAUDE.md beside a rule file includes it, with a line such as "@AGENTS.md". */
+function isLoadedByClaude(root: string, core: string): boolean {
+  const claudePath = join(root, dirname(core), CLAUDE_FILE)
+
+  if (!existsSync(claudePath)) {
+    return false
   }
 
-  const reason = `The header of ${path} needs attention: ${problems.join('; ')}. Use the agent, version and model of this session.`
+  const importedPaths = [...readFileSync(claudePath, 'utf8').matchAll(IMPORT_PATTERN)].map(
+    (match) => match[1],
+  )
 
-  return `${JSON.stringify({ decision: 'block', reason })}\n`
+  return importedPaths.includes(basename(core))
 }
 
 function toRulesReminder({ root, settings }: Project): readonly string[] {
@@ -75,19 +127,43 @@ function toRulesReminder({ root, settings }: Project): readonly string[] {
   const folders = presentRules.map(({ folder }) => `${folder}/`).join(', ')
   const cores = presentRules.map(({ core }) => core).join(', ')
 
+  const loadedCores = presentRules
+    .map(({ core }) => core)
+    .filter((core) => isLoadedByClaude(root, core))
+
+  const loadedText =
+    loadedCores.length === 0
+      ? []
+      : [
+          `Don't read ${loadedCores.join(', ')} yourself: Claude Code loads ${loadedCores.length === 1 ? 'it' : 'them'} again when you work on a file next to ${loadedCores.length === 1 ? 'it' : 'them'}.`,
+        ]
+
   return [
     'Rule files read earlier survive only as a summary.',
-    `Before writing more code, read again, in full, the files in ${folders} that the current task needs: ${cores} says which.`,
+    `Before the next step, read again the files in ${folders} that this step needs, and no others yet: ${cores} says which.`,
+    ...loadedText,
   ]
 }
 
-/** After a compaction, reminds Claude to read its rule files again. */
+/** How to go on with the plan of the current branch, without reading all of it again. */
+function toPlanReminder(project: Project): readonly string[] {
+  const plan = findCurrentPlan(project)
+
+  return plan === undefined
+    ? []
+    : [
+        `This branch's plan is ${plan.name}: \`${toCommandPrefix(project.root)} plan show\` prints the phase to work on. Use it instead of reading the plan whole again.`,
+      ]
+}
+
+/** After a compaction, reminds Claude of its rule files and its plan. */
 export function toAfterCompactAnswer({ folder }: HookInput): string {
   const project = openProject(folder)
 
   const additionalContext = [
     'The conversation was just compacted.',
     ...toRulesReminder(project),
+    ...toPlanReminder(project),
     `Find details in the docs with \`${toCommandPrefix(project.root)} search "<words>"\` instead of reading whole files again.`,
   ].join(' ')
 
@@ -127,9 +203,34 @@ export function recordReadDocument({ data }: HookInput): string {
   return ''
 }
 
+/** After an agent runs a command, writes down the documents it read. Never the command. Says nothing. */
+export function recordTerminalCommand({ data, folder }: HookInput): string {
+  const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
+  const { command } = toolInput
+
+  if (!isRecord(data) || typeof command !== 'string') {
+    return ''
+  }
+
+  const commandFolder = typeof data.cwd === 'string' ? data.cwd : folder
+  const project = openProject(commandFolder)
+
+  if (!existsSync(join(project.root, SETTINGS_FILE))) {
+    return ''
+  }
+
+  recordTerminalReads(project, {
+    session: typeof data.session_id === 'string' ? data.session_id : '',
+    paths: findTerminalReads(project, { command, folder: commandFolder }),
+  })
+
+  return ''
+}
+
 const HOOKS = new Map([
   ['document-saved', toDocumentSavedAnswer],
   ['document-read', recordReadDocument],
+  ['terminal-read', recordTerminalCommand],
   ['after-compact', toAfterCompactAnswer],
 ])
 

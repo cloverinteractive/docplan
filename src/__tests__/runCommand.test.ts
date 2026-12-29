@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { HELP_TEXT, runCommand } from '../runCommand.js'
-import { createProject, writeProjectFile } from './temporaryProject.js'
+import { createProject, writeProjectFile } from '../shared/__tests__/temporaryProject.js'
+import { writeRows } from '../shared/sqlite.js'
 
 const PROJECT_FILES = {
   'docplan.config.json': '{ "synonyms": [["slider", "carousel"]] }',
@@ -167,6 +168,29 @@ describe('docplan search', () => {
     assert.match(runCommand(['search', 'elephant'], root).output, /No section matches/)
   })
 
+  it('builds the index for someone who has none, and again when it is damaged', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const indexPath = join(root, '.docplan', 'index.db')
+    const search = () => runCommand(['search', 'sending'], root)
+
+    assert.equal(existsSync(indexPath), false)
+
+    const firstResult = search()
+
+    assert.equal(firstResult.exitCode, 0)
+    assert.match(firstResult.output, /^docs\/forms\.md/)
+
+    writeFileSync(indexPath, 'This is not a database.')
+    assert.deepEqual(search(), firstResult)
+
+    writeFileSync(indexPath, '')
+    assert.deepEqual(search(), firstResult)
+
+    // Everything but the table that a search reads, so it only fails once the search has started.
+    writeRows(indexPath, 'DROP TABLE sections;', [])
+    assert.deepEqual(search(), firstResult)
+  })
+
   it('hides its index from git', (test) => {
     const root = createProject(test, PROJECT_FILES)
 
@@ -179,6 +203,129 @@ describe('docplan search', () => {
 
     assert.match(runCommand(['search', 'form', '--limit', 'many'], root).errorOutput, /--limit/)
     assert.match(runCommand(['search', 'what is the'], root).errorOutput, /what to search for/)
+  })
+})
+
+describe('docplan search in a long section', () => {
+  const LONG_DOCUMENT = [
+    '# Post office',
+    ...Array.from({ length: 60 }, () => `\n${'Something else happens here. '.repeat(3)}`),
+    '\nA zebra stamp costs more.',
+  ].join('\n')
+
+  const LONG_FILES = { 'docplan.config.json': '{}', 'docs/post.md': LONG_DOCUMENT }
+
+  it('gives the lines of the part that matches, and where the section is', (test) => {
+    const root = createProject(test, LONG_FILES)
+
+    assert.match(
+      runCommand(['search', 'zebra'], root).output,
+      /^docs\/post\.md:\d{2,}-123 {2}Post office {2}\(part of 1-123\)\n[\s\S]*\nA zebra stamp costs more\.\n$/,
+    )
+
+    // Only the heading has the word, so no part is better than the others.
+    assert.match(
+      runCommand(['search', 'office'], root).output,
+      /^docs\/post\.md:(?:1-\d+ {2}Post office {2}\(part of 1-123\)|1-123 {2}Post office)\n/,
+    )
+  })
+
+  it('measures whether that part has the answer', (test) => {
+    const question = { question: 'zebra', path: 'docs/post.md', heading: 'Post office' }
+
+    const benchmark = (text: string) =>
+      runCommand(
+        ['benchmark'],
+        createProject(test, {
+          ...LONG_FILES,
+          'docplan.questions.json': JSON.stringify([{ ...question, text }]),
+        }),
+      )
+
+    assert.match(benchmark('zebra stamp').output, /^Found first: 1\/1$/m)
+
+    const { output } = benchmark('# Post office')
+
+    assert.match(output, /^miss .* zebra\n +other lines of the right section: #1$/m)
+    assert.match(output, /^Missed: 0 ranked too low, 0 without a match, 1 at other lines$/m)
+    assert.match(benchmark('giraffe').errorOutput, /no line with "giraffe" under "Post office"/)
+  })
+})
+
+describe('what docplan search prints', () => {
+  const FILES = {
+    'docplan.config.json': '{}',
+    'docs/letters.md': '# Letter\nIt goes out.\n\nAt nine.\n## Letter box\nIt comes in.\n',
+  }
+
+  it('gives the text of the best section, and only the lines of the others', (test) => {
+    const root = createProject(test, FILES)
+
+    assert.equal(
+      runCommand(['search', 'letter nine'], root).output,
+      [
+        'docs/letters.md:1-4  Letter',
+        '# Letter\nIt goes out.\n\nAt nine.',
+        '',
+        'Other matches, by their lines:',
+        '',
+        'docs/letters.md:5-6  Letter > Letter box',
+        '    ## [Letter] box It comes in.',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('gives only the lines with --brief, which --full contradicts', (test) => {
+    const root = createProject(test, FILES)
+    const { output } = runCommand(['search', 'letter', '--brief'], root)
+
+    assert.doesNotMatch(output, /Other matches|^# Letter/m)
+    assert.equal(readFoundPaths(output).length, 2)
+    assert.match(runCommand(['search', 'a', '--brief', '--full'], root).errorOutput, /opposite/)
+  })
+
+  it('gives only the lines of a best section that is very long', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/letters.md': `# Letter\n${'The letter goes out.\n'.repeat(500)}`,
+    })
+
+    assert.ok(runCommand(['search', 'letter'], root).output.length < 1000)
+  })
+})
+
+describe('docplan search --full', () => {
+  it('prints the best section whole however long, and only the lines of what does not fit', (test) => {
+    const longText = 'The letter goes out.\n'.repeat(500)
+
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/letters.md': `# Letter\n${longText}`,
+      'docs/other.md': `# Other\n${longText}`,
+    })
+
+    const { output } = runCommand(['search', 'letter', '--full'], root)
+
+    assert.match(output, /^== docs\/letters\.md:1-501 {2}Letter\n/)
+    assert.equal(output.split('The letter goes out.\n').length - 1, 500)
+
+    assert.match(
+      output,
+      /\nNot printed whole, to keep this short:\n\ndocs\/other\.md:1-501 {2}Other\n/,
+    )
+  })
+
+  it('prints several when they fit', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/letters.md': '# Letter\nIt goes out.\n## Letter box\nIt comes in.\n',
+    })
+
+    const { output } = runCommand(['search', 'letter', '--full'], root)
+
+    assert.equal(output.split('== docs/letters.md').length - 1, 2)
+    assert.doesNotMatch(output, /Not printed whole/)
   })
 })
 
@@ -211,8 +358,49 @@ describe('docplan benchmark', () => {
 
     assert.match(output, /Found first: 1\/2/)
     assert.match(output, /Found in the top 5: 1\/2/)
-    assert.match(output, /^miss .* zebra\n +came first: nothing$/m)
+
+    assert.match(
+      output,
+      /^miss .* zebra\n +no match\n +not in the section: zebra\n +came first: nothing$/m,
+    )
+
+    assert.match(output, /^Missed: 0 ranked too low, 1 without a match$/m)
     assert.match(output, /^Saved on the question in the middle: -?\d+%/m)
+  })
+
+  it('gives the rank of a section below the first five, which is still a miss', (test) => {
+    const letterDocuments = Object.fromEntries(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => [`docs/${name}.md`, '# Letter\nA letter.\n']),
+    )
+
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      ...letterDocuments,
+      'docs/post.md': `# Post\nA letter.\n${'Something else.\n'.repeat(50)}`,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'which letters have stamps', path: 'docs/post.md', heading: 'Post' },
+      ]),
+    })
+
+    const { output } = runCommand(['benchmark'], root)
+
+    assert.match(
+      output,
+      /^miss .* stamps\n +ranked too low: #7\n +not in the section: stamps\n +came first: docs\/a\.md/m,
+    )
+
+    assert.match(output, /^Found in the top 5: 0\/1\nMissed: 1 ranked too low, 0 without a match$/m)
+  })
+
+  it('says nothing about misses when there are none', (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docplan.questions.json': JSON.stringify([
+        { question: 'sending form', path: 'docs/forms.md', heading: 'Sending' },
+      ]),
+    })
+
+    assert.doesNotMatch(runCommand(['benchmark'], root).output, /miss/i)
   })
 
   it('shows what came first instead of the section it expected', (test) => {

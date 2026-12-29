@@ -1,6 +1,6 @@
 {
   "name": "@cloverinteractive/docplan",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Give coding agents the section they need, not the whole file. Searches your project's markdown, checks its headers and manages plans.",
   "keywords": [
     "agents-md",
@@ -37,7 +37,7 @@
     "templates"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.16"
   },
   "scripts": {
     "clean": "node -e \"for (const folder of ['dist', '.test-build']) fs.rmSync(folder, { recursive: true, force: true })\"",
