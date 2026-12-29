@@ -468,6 +468,8 @@ node dist/bin.js --help
 
 It is written in TypeScript and published as plain JavaScript, so using it needs no TypeScript.
 
+[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why there are no embeddings, and the ideas that were tried and dropped.
+
 ## License
 
 [MIT](LICENSE)
