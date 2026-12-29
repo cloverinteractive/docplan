@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { devNull } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
@@ -25,7 +24,8 @@ function runGit(root: string, ...gitArguments: readonly string[]): void {
     stdio: 'pipe',
     env: {
       ...process.env,
-      GIT_CONFIG_GLOBAL: devNull,
+      // A file that doesn't exist: git on Windows can't open Node's `devNull`.
+      GIT_CONFIG_GLOBAL: join(root, 'no-git-config'),
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
