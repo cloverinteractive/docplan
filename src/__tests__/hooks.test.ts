@@ -140,6 +140,19 @@ describe('docplan hook after-compact', () => {
   })
 })
 
+describe('docplan hook after-compact with a CLAUDE.md', () => {
+  it('leaves out the rule files that Claude Code loads by itself', (test) => {
+    const root = createProject(test, { ...PROJECT_FILES, 'CLAUDE.md': '# Rules\n\n@AGENTS.md\n' })
+    const answer = () => runCommand(['hook', 'after-compact'], root).output
+
+    assert.match(answer(), /Don't read AGENTS\.md yourself/)
+
+    // Only names it, so nothing loads it.
+    writeProjectFile(root, 'CLAUDE.md', 'Follow AGENTS.md.\n')
+    assert.doesNotMatch(answer(), /yourself/)
+  })
+})
+
 describe('docplan hook after-compact with a plan', () => {
   it("points to the phase of the branch's plan", (test) => {
     const root = createProject(test, {

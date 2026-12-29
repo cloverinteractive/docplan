@@ -411,7 +411,7 @@ It shows five suggestions, and `--all` shows the rest. It never changes your fil
 | `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that a built plan has no documents |
 | `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                 |
 | `docplan hook terminal-read`  | `PostToolUse`, for `Bash`        | Records which documents a terminal command read, in the background             |
-| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again, and to go on with `plan show`     |
+| `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude of the rule files the next step needs, and of `plan show`       |
 
 The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.
 

@@ -19,6 +19,9 @@ const WHOLE_FILE_TOOL = 'Write'
 const MODEL_LINE_PATTERN = /^model:/m
 const BUILT_LINE_PATTERN = /^status:\s*['"]?built\b/m
 
+const CLAUDE_FILE = 'CLAUDE.md'
+const IMPORT_PATTERN = /(?:^|\s)@(?:\.\/)?(\S+\.md)/g
+
 export type HookInput = {
   /** The JSON Claude Code sends, already parsed. Its format isn't ours, so nothing is assumed. */
   readonly data: unknown
@@ -99,6 +102,21 @@ export function toDocumentSavedAnswer({ data }: HookInput): string {
     : `${JSON.stringify({ decision: 'block', reason: reasons.join(' ') })}\n`
 }
 
+/** Whether the CLAUDE.md beside a rule file includes it, with a line such as "@AGENTS.md". */
+function isLoadedByClaude(root: string, core: string): boolean {
+  const claudePath = join(root, dirname(core), CLAUDE_FILE)
+
+  if (!existsSync(claudePath)) {
+    return false
+  }
+
+  const importedPaths = [...readFileSync(claudePath, 'utf8').matchAll(IMPORT_PATTERN)].map(
+    (match) => match[1],
+  )
+
+  return importedPaths.includes(basename(core))
+}
+
 function toRulesReminder({ root, settings }: Project): readonly string[] {
   const presentRules = settings.rules.filter(({ core }) => existsSync(join(root, core)))
 
@@ -109,9 +127,21 @@ function toRulesReminder({ root, settings }: Project): readonly string[] {
   const folders = presentRules.map(({ folder }) => `${folder}/`).join(', ')
   const cores = presentRules.map(({ core }) => core).join(', ')
 
+  const loadedCores = presentRules
+    .map(({ core }) => core)
+    .filter((core) => isLoadedByClaude(root, core))
+
+  const loadedText =
+    loadedCores.length === 0
+      ? []
+      : [
+          `Don't read ${loadedCores.join(', ')} yourself: Claude Code loads ${loadedCores.length === 1 ? 'it' : 'them'} again when you work on a file next to ${loadedCores.length === 1 ? 'it' : 'them'}.`,
+        ]
+
   return [
     'Rule files read earlier survive only as a summary.',
-    `Before writing more code, read again, in full, the files in ${folders} that the current task needs: ${cores} says which.`,
+    `Before the next step, read again the files in ${folders} that this step needs, and no others yet: ${cores} says which.`,
+    ...loadedText,
   ]
 }
 
