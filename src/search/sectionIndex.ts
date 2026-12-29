@@ -3,13 +3,13 @@
 
 import { existsSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
+import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
+import type { Project } from '../shared/project.js'
+import { readHeader, splitMarkdown } from '../shared/sections.js'
+import type { Section } from '../shared/sections.js'
+import { findSources } from '../shared/sources.js'
+import { runSqlite, toSqlString } from '../shared/sqlite.js'
 import { findCodeNameWords } from './codeNames.js'
-import { createLocalFolder, LOCAL_FOLDER } from './localFolder.js'
-import type { Project } from './project.js'
-import { readHeader, splitMarkdown } from './sections.js'
-import type { Section } from './sections.js'
-import { findSources } from './sources.js'
-import { runSqlite, toSqlString } from './sqlite.js'
 
 const INDEX_FILE = 'index.db'
 const MILLISECONDS_PER_SECOND = 1000

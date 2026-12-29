@@ -1,5 +1,6 @@
 // The text of `docplan usage`.
 
+import type { Project } from '../shared/project.js'
 import {
   countRepeatReads,
   findMissedSearches,
@@ -9,7 +10,6 @@ import {
   toTotals,
 } from './measureUsage.js'
 import type { FollowedSearch, SearchOutcome, UsageTotals } from './measureUsage.js'
-import type { Project } from './project.js'
 import { readUsage } from './readUsage.js'
 import type { RecordedRead, RecordedSearch, RecordedUsage } from './readUsage.js'
 

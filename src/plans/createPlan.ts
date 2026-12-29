@@ -2,9 +2,9 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Project } from '../shared/project.js'
+import { MARKDOWN_EXTENSION, PLAN_TEMPLATE_FILE } from '../shared/sources.js'
 import { readDonePlanNames, readOpenPlans, readPlanNumber } from './plans.js'
-import type { Project } from './project.js'
-import { MARKDOWN_EXTENSION, PLAN_TEMPLATE_FILE } from './sources.js'
 
 const NUMBER_LENGTH = 2
 const TITLE_PLACEHOLDER = '{{title}}'
@@ -73,14 +73,6 @@ export function toAuthor(agentName: string | undefined): Author {
   return claudeCodeVersion === undefined
     ? { agent: agentName, version: '', model: '' }
     : { agent: 'Claude Code', version: claudeCodeVersion.replaceAll('-', '.'), model: '' }
-}
-
-/** The local date as YYYY-MM-DD. */
-export function toDateText(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-
-  return `${date.getFullYear()}-${month}-${day}`
 }
 
 /** "Diseño: página nueva" becomes "diseno-pagina-nueva". */

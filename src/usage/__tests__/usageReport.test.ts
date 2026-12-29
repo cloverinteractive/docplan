@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, it } from 'node:test'
-import { runCommand } from '../runCommand.js'
+import { runCommand } from '../../runCommand.js'
+import { createProject } from '../../shared/__tests__/temporaryProject.js'
 import { toUsagePath } from '../usageRecord.js'
-import { createProject } from './temporaryProject.js'
 
 const PROJECT_FILES = {
   'docplan.config.json': '{}',

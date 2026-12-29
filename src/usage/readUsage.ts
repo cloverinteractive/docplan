@@ -1,8 +1,8 @@
 // Reads back what usageRecord.ts wrote down.
 
 import { existsSync } from 'node:fs'
-import type { Project } from './project.js'
-import { readRows, toSqlString } from './sqlite.js'
+import type { Project } from '../shared/project.js'
+import { readRows, toSqlString } from '../shared/sqlite.js'
 import { toUsagePath } from './usageRecord.js'
 
 type Use = {

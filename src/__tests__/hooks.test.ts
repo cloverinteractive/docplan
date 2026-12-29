@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { runCommand } from '../runCommand.js'
-import { createProject } from './temporaryProject.js'
+import { createProject } from '../shared/__tests__/temporaryProject.js'
 
 const COMPLETE_DOCUMENT = `---
 title: Forms

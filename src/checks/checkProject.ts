@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { findHeaderProblems } from './documentHeader.js'
-import type { Project, RuleSet } from './project.js'
+import { findHeaderProblems } from '../shared/documentHeader.js'
+import type { Project, RuleSet } from '../shared/project.js'
+import { findMarkdownIn, findSources } from '../shared/sources.js'
 import { findRuleProblems } from './ruleFiles.js'
-import { findMarkdownIn, findSources } from './sources.js'
 
 function findProblemsInRules(root: string, ruleSet: RuleSet): readonly string[] {
   const corePath = join(root, ruleSet.core)

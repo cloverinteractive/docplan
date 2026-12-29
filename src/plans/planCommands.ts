@@ -1,10 +1,11 @@
 // docplan plan new, list and archive.
 
 import { parseArgs } from 'node:util'
+import { toDateText } from '../shared/dateText.js'
+import { openProject } from '../shared/project.js'
 import { archivePlans } from './archivePlans.js'
-import { createPlan, toAuthor, toDateText } from './createPlan.js'
+import { createPlan, toAuthor } from './createPlan.js'
 import { toPlanListText } from './plans.js'
-import { openProject } from './project.js'
 
 type PlanCommandInput = {
   readonly commandArguments: readonly string[]

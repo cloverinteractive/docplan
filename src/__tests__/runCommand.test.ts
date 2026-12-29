@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { HELP_TEXT, runCommand } from '../runCommand.js'
-import { createProject, writeProjectFile } from './temporaryProject.js'
+import { createProject, writeProjectFile } from '../shared/__tests__/temporaryProject.js'
 
 const PROJECT_FILES = {
   'docplan.config.json': '{ "synonyms": [["slider", "carousel"]] }',

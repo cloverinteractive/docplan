@@ -5,11 +5,11 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { PR_SUFFIX } from './documentHeader.js'
+import { PR_SUFFIX } from '../shared/documentHeader.js'
+import type { Project } from '../shared/project.js'
+import { MARKDOWN_EXTENSION, toDoneFolder } from '../shared/sources.js'
 import { readOpenPlans } from './plans.js'
 import type { Plan } from './plans.js'
-import type { Project } from './project.js'
-import { MARKDOWN_EXTENSION, toDoneFolder } from './sources.js'
 import { hasTaskId } from './taskIds.js'
 
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024

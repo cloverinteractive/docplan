@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { createPlan, toAuthor, toDateText, toSlug } from '../createPlan.js'
-import { openProject } from '../project.js'
-import { readHeader } from '../sections.js'
-import { createProject } from './temporaryProject.js'
+import { createProject } from '../../shared/__tests__/temporaryProject.js'
+import { openProject } from '../../shared/project.js'
+import { readHeader } from '../../shared/sections.js'
+import { createPlan, toAuthor, toSlug } from '../createPlan.js'
 
 const NEW_PLAN = {
   title: 'Contact form',
@@ -101,11 +101,5 @@ describe('toAuthor', () => {
   it('names other agents as they name themselves, and a person as human', () => {
     assert.deepEqual(toAuthor('other-agent'), { agent: 'other-agent', version: '', model: '' })
     assert.deepEqual(toAuthor(undefined), { agent: 'human', version: 'n/a', model: 'n/a' })
-  })
-})
-
-describe('toDateText', () => {
-  it('writes the local date', () => {
-    assert.equal(toDateText(new Date(2026, 0, 5, 23, 59)), '2026-01-05')
   })
 })

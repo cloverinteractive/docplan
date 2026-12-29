@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { runCommand } from '../runCommand.js'
-import { createProject, writeProjectFile } from './temporaryProject.js'
+import { runCommand } from '../../runCommand.js'
+import { createProject, writeProjectFile } from '../../shared/__tests__/temporaryProject.js'
 
 const CLAUDE_SETTINGS = '.claude/settings.json'
 

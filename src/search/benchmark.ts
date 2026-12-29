@@ -9,13 +9,13 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { estimateTokens } from './estimateTokens.js'
+import { estimateTokens } from '../shared/estimateTokens.js'
+import { readJsonFile } from '../shared/project.js'
+import type { Project } from '../shared/project.js'
+import { splitMarkdown } from '../shared/sections.js'
 import { DEFAULT_LIMIT, findSections } from './findSections.js'
 import { toMatchQuery } from './matchQuery.js'
-import { readJsonFile } from './project.js'
-import type { Project } from './project.js'
 import { toHitText } from './resultText.js'
-import { splitMarkdown } from './sections.js'
 
 const MISS_RANK = 0
 const RANK_WIDTH = 5

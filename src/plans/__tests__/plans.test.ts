@@ -4,9 +4,9 @@ import { existsSync } from 'node:fs'
 import { devNull } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
+import { runCommand } from '../../runCommand.js'
+import { createProject } from '../../shared/__tests__/temporaryProject.js'
 import { readMergeState } from '../archivePlans.js'
-import { runCommand } from '../runCommand.js'
-import { createProject } from './temporaryProject.js'
 
 const PLAN = {
   name: '01-forms',

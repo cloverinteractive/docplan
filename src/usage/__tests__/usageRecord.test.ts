@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { runCommand } from '../runCommand.js'
-import { readRows } from '../sqlite.js'
+import { runCommand } from '../../runCommand.js'
+import { createProject } from '../../shared/__tests__/temporaryProject.js'
+import { readRows } from '../../shared/sqlite.js'
 import { toUsagePath } from '../usageRecord.js'
-import { createProject } from './temporaryProject.js'
 
 const PROJECT_FILES = {
   'docplan.config.json': '{}',

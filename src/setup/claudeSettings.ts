@@ -1,6 +1,6 @@
 // Adds docplan's hooks to the text of .claude/settings.json, and keeps everything else in it.
 
-import { isRecord } from './project.js'
+import { isRecord } from '../shared/project.js'
 
 export const CLAUDE_SETTINGS_FILE = '.claude/settings.json'
 

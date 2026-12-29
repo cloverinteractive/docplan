@@ -2,10 +2,10 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isOpenPlan } from './documentHeader.js'
-import type { Project } from './project.js'
-import { readHeader } from './sections.js'
-import { MARKDOWN_EXTENSION, toDoneFolder } from './sources.js'
+import { isOpenPlan } from '../shared/documentHeader.js'
+import type { Project } from '../shared/project.js'
+import { readHeader } from '../shared/sections.js'
+import { MARKDOWN_EXTENSION, toDoneFolder } from '../shared/sources.js'
 
 const NUMBER_PATTERN = /^(\d+)-/
 const WHOLE_NUMBER_PATTERN = /^\d+$/

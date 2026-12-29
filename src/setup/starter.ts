@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 
-const TEMPLATES_FOLDER = new URL('../templates/', import.meta.url)
+const TEMPLATES_FOLDER = new URL('../../templates/', import.meta.url)
 const DATE_PLACEHOLDER = 'YYYY-MM-DD'
 
 export const GUIDE_URL = 'https://github.com/cloverinteractive/docplan/blob/master/docs/guide.md'

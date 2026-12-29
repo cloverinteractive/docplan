@@ -3,12 +3,12 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { toCommandPrefix } from './commandPrefix.js'
-import { findHeaderProblems, findModelProblems } from './documentHeader.js'
-import { isRecord, openProject, SETTINGS_FILE } from './project.js'
-import type { Project } from './project.js'
-import { findSources, MARKDOWN_EXTENSION } from './sources.js'
-import { recordDocumentRead } from './usageRecord.js'
+import { toCommandPrefix } from './shared/commandPrefix.js'
+import { findHeaderProblems, findModelProblems } from './shared/documentHeader.js'
+import { isRecord, openProject, SETTINGS_FILE } from './shared/project.js'
+import type { Project } from './shared/project.js'
+import { findSources, MARKDOWN_EXTENSION } from './shared/sources.js'
+import { recordDocumentRead } from './usage/usageRecord.js'
 
 const WHOLE_FILE_TOOL = 'Write'
 const MODEL_LINE_PATTERN = /^model:/m

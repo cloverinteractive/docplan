@@ -2,7 +2,7 @@
 // rule file, and every link leads to a file.
 
 import { posix } from 'node:path'
-import type { RuleSet } from './project.js'
+import type { RuleSet } from '../shared/project.js'
 
 const LINK_PATTERN = /\]\(([^)\s#]+\.md)(?:#[^)\s]*)?\)/g
 

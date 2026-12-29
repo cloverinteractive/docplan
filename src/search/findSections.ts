@@ -1,10 +1,10 @@
 // Queries the index. The caller brings it up to date first (updateIndex).
 
-import { PR_SUFFIX } from './documentHeader.js'
-import type { Project } from './project.js'
+import { PR_SUFFIX } from '../shared/documentHeader.js'
+import type { Project } from '../shared/project.js'
+import { MARKDOWN_EXTENSION } from '../shared/sources.js'
+import { readRows, toSqlString } from '../shared/sqlite.js'
 import { toIndexPath } from './sectionIndex.js'
-import { MARKDOWN_EXTENSION } from './sources.js'
-import { readRows, toSqlString } from './sqlite.js'
 
 export const DEFAULT_LIMIT = 5
 
