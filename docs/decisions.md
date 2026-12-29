@@ -68,6 +68,8 @@ Grep finds a name in one step. In our test with an agent, docplan didn't help wh
 | Add words from the best results to the question               | Found no more                                                           |
 | Rank higher the words that are near each other                | Found no more                                                           |
 | Add the rank of a section's best part                         | Found no more                                                           |
+| Split long sections by hand                                   | Two were split, and it didn't help. `doctor` now suggests it last       |
+| Let `doctor` list sections with only a diagram or a table     | 32 of the 34 it listed were tables, most of them fine as tables         |
 
 Words that say little, such as "they", "have" and "many", are ignored: one more question came first. "get" and "not" still
 count, because they mean something in "GET /orders" and "not found".

@@ -62,9 +62,9 @@ export function suggestShorterSections(project: Project): readonly Suggestion[] 
         {
           found: `Long sections: ${toItemsText(sectionTexts)}.`,
           reason:
-            'A search has to guess which part of a long section answers, and can show another one.',
+            'A search shows only the part of a long section that matches best, which is usually enough.',
           action:
-            'Give each topic a heading of its own (#, ## or ###), with the words that people would search for.',
+            'Split one only when searches show the wrong part of it: give that topic a heading of its own (#, ## or ###).',
         },
       ]
 }

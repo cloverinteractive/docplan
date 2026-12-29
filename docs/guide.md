@@ -92,8 +92,10 @@ change it after reading only that folder.
   Keep them specific: a common word, such as "list", brings the document up for questions about something else.
 - **Look at what missed.** `docplan usage --missed` lists the searches that worked only with other words. Those words are
   good `keywords`.
-- **Ask what to improve first.** `docplan doctor` names the longest sections, the documents without `keywords`, and the
-  rules that name documents but not the search.
+- **Ask what to improve first.** `docplan doctor` names the rules that name documents but not the search, and the
+  documents without `keywords`.
+- **Check what a new document took from others.** Run `docplan benchmark` before you write it, and `benchmark --keep`
+  after: it lists the questions that moved.
 - **Describe how it is now.** Git has the history.
 - **Keep a section called "Why it is this way"** for choices that look like mistakes. Without it, an agent will
   helpfully undo them.

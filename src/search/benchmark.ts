@@ -9,11 +9,14 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { toDateText } from '../shared/dateText.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import { readJsonFile } from '../shared/project.js'
 import type { Project } from '../shared/project.js'
 import { splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
+import { keepBenchmark, readKeptBenchmark, toChangeLines } from './benchmarkChanges.js'
+import type { QuestionResult } from './benchmarkChanges.js'
 import { DEFAULT_LIMIT, findSections } from './findSections.js'
 import type { SectionHit } from './findSections.js'
 import { findMeaningfulWords, toMatchQuery } from './matchQuery.js'
@@ -38,6 +41,9 @@ type Question = {
 
 type Measurement = {
   readonly question: string
+  /** Where the answer is expected. */
+  readonly path: string
+  readonly heading: string
   /** Whether a search shows the lines with the answer. */
   readonly isFound: boolean
   /** The place among everything that matches, from 1. 0 when the expected section doesn't match at all. */
@@ -192,6 +198,8 @@ function measureQuestion(project: Project, expected: Question): Measurement {
 
   return {
     question,
+    path,
+    heading,
     isFound,
     rank,
     missingWords,
@@ -251,10 +259,48 @@ function toMissesLine(results: readonly Measurement[]): readonly string[] {
     : [`Missed: ${lowCount} ranked too low, ${noMatchCount} without a match${otherLinesText}`]
 }
 
-/** Runs every question against an index that is already up to date. */
-export function runBenchmark(project: Project): string {
+function toQuestionResult(measurement: Measurement): QuestionResult {
+  const { question, path, heading, isFound, rank, firstHit, searchTokens } = measurement
+
+  return { question, path, heading, place: isFound ? rank : NO_MATCH_RANK, firstHit, searchTokens }
+}
+
+/**
+ * What moved since the kept run. This one takes its place, unless the earlier one has to stay for more
+ * comparisons.
+ */
+function compareWithKept(
+  root: string,
+  results: readonly QuestionResult[],
+  isKeepingEarlier: boolean,
+): readonly string[] {
+  const keptBenchmark = readKeptBenchmark(root)
+
+  if (keptBenchmark === undefined || !isKeepingEarlier) {
+    try {
+      keepBenchmark(root, { date: toDateText(new Date()), results })
+    } catch {
+      // Such as a folder that can't be written to. The result is still shown.
+    }
+  }
+
+  return keptBenchmark === undefined ? [] : ['', ...toChangeLines(keptBenchmark, results)]
+}
+
+/**
+ * Runs every question against an index that is already up to date.
+ *
+ * @param isKeepingEarlier compares with the earlier run without replacing it
+ */
+export function runBenchmark(project: Project, isKeepingEarlier: boolean): string {
   const results = readCheckedQuestions(project).map((question) =>
     measureQuestion(project, question),
+  )
+
+  const changeLines = compareWithKept(
+    project.root,
+    results.map((result) => toQuestionResult(result)),
+    isKeepingEarlier,
   )
 
   const searchTokens = results.reduce((total, result) => total + result.searchTokens, 0)
@@ -278,6 +324,7 @@ export function runBenchmark(project: Project): string {
     ...toMissesLine(results),
     `Tokens with search: ${searchTokens}, reading the files whole: ${wholeTokens} (saved ${savedPercent}%)`,
     `Saved on the question in the middle: ${medianPercent}%. A large document weighs more in the total.`,
+    ...changeLines,
     '',
   ].join('\n')
 }

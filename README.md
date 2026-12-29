@@ -98,6 +98,20 @@ To test your own docs, write `docplan.questions.json` and run `docplan benchmark
 ]
 ```
 
+Each run is kept in `.docplan/`, and the next one says what moved. Here, a new document took the place of a better one (an example, with invented numbers):
+
+```console
+Since the run of 2026-01-05, it got worse:
+Found first: 12 to 11. Found: 16 to 16. Tokens: 8870 to 9320 (+5.1%)
+Down: 1
+  #1 to #3: how forms are sent
+    now first: docs/contact.md  Contact > Forms
+Most of the added tokens:
+  +450: how forms are sent
+```
+
+It says "worse" when fewer questions are found or come first, or when the tokens grow by more than 1%. While you reword a document, run `docplan benchmark --keep`: it compares with the same earlier run each time, instead of with your last try.
+
 When a question misses, it shows what came first instead. Read it before you blame the search: the question may expect the wrong section. It also shows why it missed:
 
 - **"Ranked too low"** gives the section's real place. Other sections match the question better. A heading that says what the section answers brings it up.
@@ -190,7 +204,7 @@ The last four are hooks, which each agent does in its own way. With another agen
 | [`plan show [plan]`](#plans)                      | Prints the phase to work on                                | `--phase`                                             |
 | [`plan archive`](#plans)                          | Moves the merged plans to the `done` folder                | `--dry-run`                                           |
 | [`plan to-docs [plan]`](#from-plans-to-documents) | Tells your agent how to turn finished plans into documents | `--limit`                                             |
-| [`benchmark`](#what-to-expect)                    | Tests the search with your own questions                   |                                                       |
+| [`benchmark`](#the-search-alone)                  | Tests the search with your own questions, and what moved   | `--keep`                                              |
 | [`usage`](#usage-in-real-work)                    | Reports the searches and document reads of real work       | `--since`, `--sessions`, `--missed`                   |
 | [`hook <name>`](#claude-code-hooks)               | What Claude Code's hooks call. You don't run it yourself   |                                                       |
 
@@ -382,7 +396,7 @@ Ask your agent to run it and follow it. docplan has no AI, so it doesn't write t
 
 **Not every plan is worth it.** If you update your documents along with the code, most of a plan is already in them, and turning it into another one only costs tokens. So docplan counts the code names in a plan, such as `ROW_LIMIT`, that no document has. When fewer than a quarter are missing, the plan is "probably covered" and comes last. That is a sign, not a proof.
 
-**A new document can also make the search worse,** by coming before a better one. With a [questions file](#what-to-expect), the agent runs `docplan benchmark` before and after, and undoes what doesn't help.
+**A new document can also make the search worse,** by coming before a better one. With a [questions file](#the-search-alone), the agent runs `docplan benchmark` before and after, sees which questions moved, and undoes what doesn't help.
 
 In a project with several parts, say where the documents of each one go. The plans can still be in one folder:
 
@@ -419,7 +433,7 @@ docplan works here, with 61 documents in the index.
 It looks at:
 
 - **the setup:** the instructions for agents, Claude Code's hooks, and markdown that isn't in the index
-- **the documents:** finished plans that no document covers, long sections, missing `keywords` and summaries, and questions for `benchmark` that are out of date
+- **the documents:** finished plans that no document covers, missing `keywords` and summaries, questions for `benchmark` that are out of date, and last, long sections
 - **the last 30 days of [real use](#usage-in-real-work),** once there are 10 searches: words that missed, `--full`, and long documents that are often opened whole
 
 It shows five suggestions, and `--all` shows the rest. It never changes your files, and fails only when docplan can't work.

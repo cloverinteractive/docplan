@@ -66,7 +66,8 @@ Commands:
       --dry-run       Only say what would move
   plan to-docs      Tell your agent how to turn finished plans into documents
       --limit <n>     How many plans at a time (default ${DEFAULT_PLAN_COUNT})
-  benchmark         Measure the search against the project's own questions
+  benchmark         Measure the search against the project's own questions, and say what moved
+      --keep          Compare with the earlier run without replacing it
   usage             Report the searches and document reads of real work, by plan
       --since <date>  Only from this day on, such as 2026-01-05 (UTC)
       --sessions      One line for each session instead
@@ -156,13 +157,16 @@ function runList({ commandArguments, folder }: CommandInput): string {
 }
 
 function runBenchmarkCommand({ commandArguments, folder }: CommandInput): string {
-  parseArgs({ args: [...commandArguments], options: {} })
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: { keep: { type: 'boolean', default: false } },
+  })
 
   const project = openProject(folder)
 
   updateIndex(project)
 
-  return runBenchmark(project)
+  return runBenchmark(project, values.keep)
 }
 
 /** Whether a text is a real day, written as 2026-01-05. February 30 would turn into March 2. */

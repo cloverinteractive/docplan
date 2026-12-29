@@ -164,8 +164,8 @@ function toBenchmarkText({ root, settings }: Project): string {
   const prefix = toCommandPrefix(root)
 
   return existsSync(join(root, settings.questionsFile))
-    ? `- Run ${prefix} benchmark before you write anything, and again at the end. When fewer questions are found or the
-  tokens grow by more than 1%, shorten or undo what you wrote.
+    ? `- Run ${prefix} benchmark before you write anything, and ${prefix} benchmark --keep after each change. It lists the
+  questions that moved, and what comes first now. When it says that it got worse, shorten or undo what you wrote.
 - Search for each new fact with other words than the text has. It has to come first.
 `
     : `- Search for each new fact with other words than the text has. It has to come first.

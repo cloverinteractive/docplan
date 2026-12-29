@@ -22,7 +22,7 @@ works. [Why docplan is this way](docs/decisions.md) has the ones we tried: look 
    first more often than searching with names and nouns".
 2. **Try it with the agent you have.** Any agent will do. Say which one, and its model.
 3. **Measure it with `docplan benchmark`,** before and after, on at least one real project with its own
-   `docplan.questions.json`. Two is better. Whoever writes the questions shouldn't have read the documents.
+   `docplan.questions.json`. With `--keep`, each try is compared with the same earlier run. Two is better. Whoever writes the questions shouldn't have read the documents.
 4. **Decide by the result:**
 
    | Result                                        | What happens                                                                     |
