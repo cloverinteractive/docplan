@@ -43,5 +43,15 @@
     "question": "how reliable is the agent test",
     "path": "docs/decisions.md",
     "heading": "What the test with an agent can't prove"
+  },
+  {
+    "question": "should an agent search with keywords or a full sentence",
+    "path": "docs/decisions.md",
+    "heading": "Why agents search with the whole question"
+  },
+  {
+    "question": "can a document list the questions it answers in its header",
+    "path": "docs/decisions.md",
+    "heading": "Why there is no field for questions in the header"
   }
 ]

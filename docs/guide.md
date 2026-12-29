@@ -85,6 +85,9 @@ change it after reading only that folder.
   found faster in the code, and goes out of date.
 - **Name the constant next to its rule,** such as "up to 4 photos (`MAX_PHOTOS`)". Whoever needs the code can grep for it
   instead of guessing its name.
+- **End a section with a question that it answers,** in everyday words, such as "How many pictures can a job have?". People
+  don't search with the words of the document. In our tests, more searches found the right section with it.
+  `docplan check` warns when the question finds another section first.
 - **One topic per section,** under a heading with the words that someone would type.
 - **Put the whole answer in one section.** An agent that finds it there can stop. The search returns it without its
   neighbors, so it has to make sense alone.
@@ -106,6 +109,8 @@ change it after reading only that folder.
 
 - **One plan is one pull request,** in phases that each leave the project working.
 - **End every phase with "Done when":** a result that you can check without reading the code.
+- **List the questions that each phase will answer,** in everyday words. Whoever plans it knows what people will ask, and
+  the questions go into the documents with the result.
 - **Start each plan, and each of its phases, in a new session.** The plan says what to read first, so nothing from the
   last conversation is needed. In Claude Code, hooks remind you at the end of a phase and find the next one.
 - **Review between phases.** A wrong turn costs one phase instead of the whole plan.

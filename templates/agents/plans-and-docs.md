@@ -18,6 +18,8 @@ fix doesn't need one.
 
 - One plan is one pull request, split into phases.
 - Every phase leaves the project working, and ends with **Done when**: a result that someone can check.
+- Every phase lists the questions that people will ask about its result, in everyday words, such as "How many pictures
+  can a job have?". They go into the documents with it.
 - What others build on comes first. A phase never needs a later one.
 - Say what will be built, not how the decision was reached.
 - List what to read first, so that a new session can start from the plan alone.
@@ -36,6 +38,7 @@ fix doesn't need one.
 
 - One topic per section. The heading uses the words that someone would search for.
 - A section makes sense alone: the search returns it without the ones around it.
+- A section ends with a question that it answers, as people would ask it. The plan may already have it.
 - Each fact is in one place. Link to it instead of repeating it: a copy goes out of date.
 - `summary` in the header says what is inside, so that a reader can skip the file.
 - Leave out what the code shows, and pasted logs or conversations.

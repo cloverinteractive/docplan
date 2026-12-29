@@ -240,7 +240,7 @@ docs/forms.md:140-168  Forms > Errors  (part of 92-215)
 
 A part never cuts a paragraph, a list item or a code block. Your documents don't change.
 
-Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
+Search with the whole question, in its own words: it [found more](docs/decisions.md#why-agents-search-with-the-whole-question) than a few nouns, or a guess of the answer. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
 
 "contact dialog" also finds `ContactDialog`, and a task id such as `ABC-12` finds that task and no other.
 
@@ -368,7 +368,7 @@ You or the agent set the status in the plan's header. Archiving keeps finished p
 
 **Start each phase in a new session.** A long session costs more with every step, and agents read their plan and rules again in it. With Claude Code you don't have to remember: when an edit finishes a phase, a hook asks Claude to end by telling you to type `/clear`. The new session is told which phase comes next, so "go on" is enough. Ask for several phases in a row, and it doesn't stop between them.
 
-`plan new` fills in what it can know. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
+`plan new` fills in what it can know. Each phase has a place for the questions that people will ask about its result, and `plan to-docs` has the agent put them into the documents, where they help the search. For your own template, write `docs/plans/_template.md`, with `{{title}}` where the title goes.
 
 These header fields drive the rest:
 
@@ -417,6 +417,8 @@ After that, Claude Code is reminded when a plan becomes `built`, `plan archive` 
 
 Run it before a commit or in CI.
 
+It also warns, without failing, when a question at the end of a section finds another section first. Then two sections answer it, or its own needs the question's words in its heading. Plans and rule files are left out.
+
 ## Suggestions
 
 `docplan check` says what is wrong. `docplan doctor` says what would help, the most useful first:
@@ -427,7 +429,7 @@ docplan works here, with 61 documents in the index.
 
 1. Rules that name documents, but not the search: api/AGENTS.md.
    Why: An agent that follows them opens the documents whole.
-   Do: Next to the documents they name, say to run `docplan search "<names and nouns>"` first.
+   Do: Next to the documents they name, say to run `docplan search "<the question>"` first.
 ```
 
 It looks at:

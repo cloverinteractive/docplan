@@ -19,10 +19,11 @@ An idea about how agents find things is a guess until it is measured, also when 
 works. [Why docplan is this way](docs/decisions.md) has the ones we tried: look there first.
 
 1. **Write the hypothesis,** and what would prove it wrong. Such as: "searching with a full question puts the right section
-   first more often than searching with names and nouns".
+   first more often than searching with names and nouns". [It did](docs/decisions.md#why-agents-search-with-the-whole-question).
 2. **Try it with the agent you have.** Any agent will do. Say which one, and its model.
 3. **Measure it with `docplan benchmark`,** before and after, on at least one real project with its own
-   `docplan.questions.json`. With `--keep`, each try is compared with the same earlier run. Two is better. Whoever writes the questions shouldn't have read the documents.
+   `docplan.questions.json`. Two projects are better. Whoever writes the questions shouldn't have read the documents. With
+   `--keep`, each try is compared with the same earlier run.
 4. **Decide by the result:**
 
    | Result                                        | What happens                                                                     |

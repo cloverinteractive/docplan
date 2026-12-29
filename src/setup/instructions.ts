@@ -14,12 +14,13 @@ export function toInstructions(commandPrefix: string, plansFolder: string): stri
 - Pick one way to look first, not both at once. For how something works, its rules or why it is so, search the docs
   with docplan. For a name, a constant or where something is in the code, use grep alone, also when the question asks
   for its value. Try the other one only when the first leaves a part of the question open.
-- Search before reading a document whole: \`${commandPrefix} search "<names and nouns>"\` prints the best
-  section, and the next ones as \`path:start-end\`. Read only those lines, and search again with other words when they
-  miss. Add \`--path <folder>\` when you know the area, \`--full\` for several whole sections, or \`--brief\` for only the
-  places.${isNpxCommand ? ' When npm says that it is missing, run `npm install` once.' : ''}
+- Search before reading a document whole: \`${commandPrefix} search "<the question>"\` prints the best section, and
+  the next ones as \`path:start-end\`. Ask it whole, in its own words, without adding guesses. Read only those lines, and
+  search again with other words when they miss. Add \`--path <folder>\` when you know the area, \`--full\` for several
+  whole sections, or \`--brief\` for only the places.${isNpxCommand ? ' When npm says that it is missing, run `npm install` once.' : ''}
 - When you write or rewrite a document, add \`keywords\` to its header: words that people would search for and its
-  text doesn't use. Add one too when other words find what the first ones missed.
+  text doesn't use. Add one too when other words find what the first ones missed. End each section with a question
+  that it answers, as people would ask it.
 - A pair of words that several documents need goes in \`synonyms\`, in \`docplan.config.json\`. Never add words that
   only a plan uses.
 - \`${commandPrefix} list\` shows every document with its status and summary.

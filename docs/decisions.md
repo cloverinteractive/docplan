@@ -57,6 +57,39 @@ that `benchmark` recommends for a project.
 
 Grep finds a name in one step. In our test with an agent, docplan didn't help when the answer was only in the code.
 
+## Why agents search with the whole question
+
+Until 0.3.0 the instructions asked for names and nouns. Then an agent that couldn't see the documents worded every
+question of both projects in three ways:
+
+| Search with              | Web app, first | Web app, first five | Tokens  | Website, first | Tokens |
+| ------------------------ | -------------- | ------------------- | ------- | -------------- | ------ |
+| Names and nouns          | 29 of 54       | 47 of 54            | 103,039 | 12 of 16       | 8,850  |
+| The whole question       | 31 of 54       | 51 of 54            | 69,569  | 12 of 16       | 9,103  |
+| A guess of the answer    | 31 of 54       | 45 of 54            | 120,638 | 15 of 16       | 9,111  |
+| The question and a guess | 33 of 54       | 47 of 54            | 152,097 | 15 of 16       | 9,118  |
+
+An agent that writes nouns adds some of its own, such as "duplicate" or "attachments", and those find other sections. We
+kept the whole question although it took 3% more tokens on the website. A guess helped there, but lost right answers in the
+web app.
+
+Should I search with keywords or a full sentence? With the full question, as someone would ask it.
+
+## Why there is no field for questions in the header
+
+An agent wrote up to four questions for each document, without seeing ours. In the header, searched like `keywords`, they
+raised the tokens of the web app's questions from 59,893 to 93,307 and lost one from the first five: they bring up every
+section of the document. As the last line of the section that answers each one, they found one more in the first five there,
+with 51,847 tokens, and put one more first in both projects. So the [guide](guide.md) says to write them in the text.
+
+A new plan asks for them in each phase, because whoever plans it knows what people will ask. In our test, an open plan with
+all of those questions didn't take the place of any document. Whether questions written that early work as well isn't tested.
+
+`check` warns about a question that finds another section first: 18 of 151 in the web app. Without those 18 the results
+were the same, so the warning doesn't say to take them out.
+
+Can a document list its questions in the header? No, each one goes in the section that answers it.
+
 ## What was tried and dropped
 
 | Idea                                                          | What happened                                                           |

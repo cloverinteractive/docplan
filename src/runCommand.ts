@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util'
 import { findProjectProblems } from './checks/checkProject.js'
+import { findQuestionWarnings } from './checks/sectionQuestions.js'
 import { toDoctorReport } from './doctor/doctorReport.js'
 import { runHook } from './hooks.js'
 import { readPackageVersion } from './packageVersion.js'
@@ -83,6 +84,9 @@ Options:
 const WHOLE_NUMBER_PATTERN = /^[1-9]\d*$/
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
+const QUESTION_WARNING_TEXT = `These questions find another section first. When that one answers it too, keep the answer in one place. When it
+doesn't, use the question's words in the heading of its own section. Taking the question out doesn't help.`
+
 function toPathPrefix(path: string): string {
   return path.replaceAll('\\', '/').replace(/^\.\//, '')
 }
@@ -113,7 +117,7 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
   const matchQuery = toMatchQuery(question, project.settings.synonyms)
 
   if (matchQuery.length === 0) {
-    throw new Error('Say what to search for, with names and nouns: docplan search "contact form".')
+    throw new Error('Say what to search for: docplan search "how is the contact form sent".')
   }
 
   updateIndex(project, values.rebuild)
@@ -199,18 +203,27 @@ function runUsage({ commandArguments, folder }: CommandInput): string {
   })
 }
 
+function toListText(items: readonly string[]): string {
+  return items.map((item) => `- ${item}`).join('\n')
+}
+
+/** Only the problems fail it. A question that finds another section is a warning. */
 function runCheck({ commandArguments, folder }: CommandInput): string {
   parseArgs({ args: [...commandArguments], options: {} })
 
-  const problems = findProjectProblems(openProject(folder))
+  const project = openProject(folder)
+  const problems = findProjectProblems(project)
 
   if (problems.length > 0) {
-    const problemList = problems.map((problem) => `- ${problem}`).join('\n')
-
-    throw new Error(`Rule files and docs need attention:\n${problemList}`)
+    throw new Error(`Rule files and docs need attention:\n${toListText(problems)}`)
   }
 
-  return 'Rule files and docs are in order.\n'
+  const warnings = findQuestionWarnings(project)
+
+  const warningsText =
+    warnings.length > 0 ? `\n${QUESTION_WARNING_TEXT}\n${toListText(warnings)}\n` : ''
+
+  return `Rule files and docs are in order.\n${warningsText}`
 }
 
 function runDoctor({ commandArguments, folder }: CommandInput): string {

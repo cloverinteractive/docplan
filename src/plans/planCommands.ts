@@ -34,7 +34,8 @@ function runPlanNew({ commandArguments, folder }: PlanCommandInput): string {
     date: toDateText(new Date()),
   })
 
-  return `Created ${path}. Complete its header, then the plan.\n`
+  // Said here as well as in the template, because a project can have its own.
+  return `Created ${path}. Complete its header, then the plan. In each phase, write the questions that people will ask about its result.\n`
 }
 
 function runPlanList({ commandArguments, folder }: PlanCommandInput): string {
