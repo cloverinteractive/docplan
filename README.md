@@ -104,7 +104,7 @@ Releases are also copied to [GitHub Packages](https://github.com/cloverinteracti
 
 - `docplan.config.json`, with the documents it finds
 - a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
-- three hooks in `.claude/settings.json`, next to the ones you have
+- four hooks in `.claude/settings.json`, next to the ones you have
 
 Run it again after an update: it only changes what is missing or out of date.
 
@@ -168,9 +168,11 @@ The last three are hooks, which each agent does in its own way. With another age
 
 ```sh
 docplan search "contact form"                   # the best sections, as path:start-end
-docplan search "contact form" --limit 3 --full  # three, printed whole
+docplan search "contact form" --limit 1 --full  # the best one, printed whole
 docplan list --path docs/plans/                 # every document, with its status and summary
 ```
+
+`--full` prints the best section whole, and the next ones while they fit in about 2,000 tokens. Of the rest it gives the lines, to read only if they are needed.
 
 Search with names and nouns. Endings don't matter ("validated" finds "validation"), a match in a heading counts most, and a doc ranks above a plan that matches as well. Only the best section of each open plan competes with the docs: its others come last, unless `--path` names the plans folder.
 
@@ -223,14 +225,17 @@ erDiagram
 
 ```console
 $ docplan usage
-Plan             Searches  Doc reads (partial)  Tokens  Whole docs  Saved
-01-contact-form        12              15 (11)   9,400      31,000    70%
-No plan                 3                4 (1)   5,200       6,100    15%
-Total                  15              19 (12)  14,600      37,100    61%
+Plan             Searches  Search tokens  Doc reads (partial)  Read tokens  Whole docs  Saved
+01-contact-form        12          3,900              15 (11)        5,500      31,000    70%
+No plan                 3            900                4 (1)        4,300       6,100    15%
+Total                  15          4,800              19 (12)        9,800      37,100    61%
 
-After a search: 9 read at the lines found, 3 read whole, 3 nothing read.
+After a search: 9 read at the lines found, 3 read whole, 2 nothing read, 1 printed in full.
+Searches with --full: 1, tokens: 1,200.
 Searches by the plan's status: 8 draft, 4 in-progress.
 Docs read again in the same session: 2.
+Docs read or searched from the terminal: 3. Not in the table: how much was printed isn't known.
+Reads of plans: 7, again in the same session: 6, tokens: 12,500. Not in the table: an agent rereads the plan it works on.
 Reads of rule files: 6, again in the same session: 2, tokens: 8,300. Not in the table: they are read whole on purpose.
 ```
 
@@ -240,10 +245,12 @@ docplan usage --sessions          # one line for each session instead of each pl
 docplan usage --missed            # also the searches that worked only with other words
 ```
 
-- **"Saved" is an estimate:** the tokens that searches and reads took, against reading the same documents whole, once in each session. Nobody can know what the agent would have read without docplan.
+- **"Saved" is an estimate:** the tokens that searches and reads took, against reading the same documents whole, once in each session. Nobody can know what the agent would have read without docplan. With fewer than three documents it shows `-`: one of them would decide it.
+- **"Search tokens" is what docplan itself costs,** whatever was saved. `--full` can be most of it.
+- **Plans and rule files aren't in the table,** because an agent reads them with docplan or without it. Their tokens are below it. Until 0.2.0, plans were in the table: what was recorded then is counted in the new way too.
 - **Your numbers are yours.** They depend on your documents, your agent and the work.
 - **It works with any agent, but not equally.** Searches always count. Documents that an agent opens by itself need a hook, which `init` adds for Claude Code. Without it, a plan has nothing to compare and shows `-`, unless the agent searches with `--full`.
-- **`--missed` finds words for `keywords`.** It quotes what was searched, so look at it before you share it.
+- **`--missed` finds words for `keywords`.** It pairs a search that led nowhere with the next one, when they share a word. It quotes what was searched, so look at it before you share it.
 
 ### What it records
 
@@ -251,7 +258,7 @@ Each search, and each document that Claude Code reads, adds a line to `.docplan/
 
 It stays on your computer. Git doesn't see it, and docplan sends nothing anywhere. It holds the words that were searched and the paths of your documents, never their text. Delete the file to start over, or set `recordUsage` to `false` to stop it.
 
-Documents opened with a terminal command, such as `cat`, aren't recorded.
+When Claude Code reads a document with a terminal command, such as `cat` or `grep`, only the document's path is recorded, or the folder's. The command never is. It recognizes the usual commands, not everything a terminal can do.
 
 ## Plans
 
@@ -307,6 +314,7 @@ Run it before a commit or in CI.
 | ----------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
 | `docplan hook document-saved` | `PostToolUse`, for `Write\|Edit` | Tells Claude what the header is missing, or that it names a model that isn't in use |
 | `docplan hook document-read`  | `PostToolUse`, for `Read`        | Records which lines of a document were read, in the background                      |
+| `docplan hook terminal-read`  | `PostToolUse`, for `Bash`        | Records which documents a terminal command read, in the background                  |
 | `docplan hook after-compact`  | `SessionStart`, for `compact`    | Reminds Claude to read the rule files again                                         |
 
 The model is compared when Claude writes a whole document or changes its `model` line, not after a small edit. That needs Claude Code 2.1.345 or later.

@@ -53,7 +53,9 @@ describe('toTotals', () => {
       searchCount: 1,
       readCount: 4,
       partialReadCount: 3,
-      usedTokens: 1350,
+      searchTokens: 50,
+      readTokens: 1300,
+      documentCount: 2,
       wholeTokens: 2000,
     })
   })
@@ -116,14 +118,32 @@ describe('followSearches', () => {
 describe('findMissedSearches', () => {
   it('pairs a search that led nowhere with the next one that worked', () => {
     const searches = [
-      toSearch(1, { question: 'questionnaire', hits: [] }),
+      toSearch(1, { question: 'contact questionnaire', hits: [] }),
       toSearch(2, { question: 'contact form' }),
-      toSearch(4, { question: 'zebra', hits: [] }),
+      toSearch(4, { question: 'home zebra', hits: [] }),
       toSearch(5, { question: 'home', session: 's2', isFull: true }),
     ]
 
-    assert.deepEqual(findMissedSearches(followSearches({ searches, reads: [toRead(3)] })), [
-      { question: 'questionnaire', nextQuestion: 'contact form', nextPath: 'docs/forms.md' },
+    assert.deepEqual(findMissedSearches(followSearches({ searches, reads: [toRead(3)] }), []), [
+      {
+        question: 'contact questionnaire',
+        nextQuestion: 'contact form',
+        nextPath: 'docs/forms.md',
+      },
     ])
+  })
+
+  it('leaves out two questions about different things, but knows synonyms and plurals', () => {
+    const findPairs = (question: string) => {
+      const searches = [toSearch(1, { question, hits: [] }), toSearch(2, { question: 'ModalForm' })]
+
+      return findMissedSearches(followSearches({ searches, reads: [toRead(3)] }), [
+        ['modal', 'dialog'],
+      ])
+    }
+
+    assert.equal(findPairs('zebra').length, 0)
+    assert.equal(findPairs('dialogs').length, 1)
+    assert.equal(findPairs('forms').length, 1)
   })
 })

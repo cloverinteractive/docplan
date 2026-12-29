@@ -135,6 +135,24 @@ describe('docplan hook document-read', () => {
     ])
   })
 
+  it('keeps the documents a terminal command reads, and never the command', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    const hookInput = {
+      session_id: 'session-1',
+      cwd: join(root, 'docs'),
+      tool_input: { command: 'SECRET=1; cat forms.md' },
+    }
+
+    runCommand(['hook', 'terminal-read'], root, () => JSON.stringify(hookInput))
+
+    assert.deepEqual(readRows(toUsagePath(root), 'SELECT session, path FROM terminal_reads'), [
+      { session: 'session-1', path: 'docs/forms.md' },
+    ])
+
+    assert.doesNotMatch(readFileSync(toUsagePath(root), 'latin1'), /SECRET/)
+  })
+
   it('hides the record from git, even before the first search', (test) => {
     const root = createProject(test, PROJECT_FILES)
 

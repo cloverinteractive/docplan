@@ -92,6 +92,11 @@ describe('docplan init', () => {
       async: true,
     }
 
+    const terminalHook = {
+      ...readHook,
+      command: '"$CLAUDE_PROJECT_DIR/node_modules/.bin/docplan" hook terminal-read',
+    }
+
     const compactHook = {
       type: 'command',
       command: '"$CLAUDE_PROJECT_DIR/node_modules/.bin/docplan" hook after-compact',
@@ -107,6 +112,7 @@ describe('docplan init', () => {
           ...EXISTING_SETTINGS.hooks.PostToolUse,
           { matcher: 'Write|Edit', hooks: [documentHook] },
           { matcher: 'Read', hooks: [readHook] },
+          { matcher: 'Bash', hooks: [terminalHook] },
         ],
         Stop: EXISTING_SETTINGS.hooks.Stop,
         SessionStart: [{ matcher: 'compact', hooks: [compactHook] }],

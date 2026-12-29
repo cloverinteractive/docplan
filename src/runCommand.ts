@@ -6,7 +6,7 @@ import { runPlanCommand } from './plans/planCommands.js'
 import { runBenchmark } from './search/benchmark.js'
 import { DEFAULT_LIMIT, findDocuments, findSections } from './search/findSections.js'
 import { toMatchQuery } from './search/matchQuery.js'
-import { toDocumentText, toHitText } from './search/resultText.js'
+import { toDocumentText, toFullText, toHitText } from './search/resultText.js'
 import { updateIndex } from './search/sectionIndex.js'
 import { initProject } from './setup/initProject.js'
 import { openProject } from './shared/project.js'
@@ -41,7 +41,7 @@ Commands:
   search "<words>"  Print the sections that match best, as path:start-end
       --limit <n>     How many (default ${DEFAULT_LIMIT})
       --path <start>  Only documents whose path starts with this
-      --full          Print each section whole
+      --full          Print the best sections whole, as many as fit
       --rebuild       Build the index again first
   list              List the documents with their status and summary
       --path <start>  Only documents whose path starts with this
@@ -56,8 +56,8 @@ Commands:
       --since <date>  Only from this day on, such as 2026-01-05 (UTC)
       --sessions      One line for each session instead
       --missed        Also list the searches that led nowhere
-  hook <name>       What Claude Code's hooks call: document-saved, document-read
-                    or after-compact
+  hook <name>       What Claude Code's hooks call: document-saved, document-read,
+                    terminal-read or after-compact
 
 Options:
   -h, --help     Show this help
@@ -100,10 +100,12 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
   const pathPrefix = toPathPrefix(values.path)
   const hits = findSections(project, { matchQuery, limit: Number(values.limit), pathPrefix })
 
+  const hitsText = values.full
+    ? toFullText(hits)
+    : hits.map((hit) => toHitText(hit, false)).join('\n')
+
   const output =
-    hits.length === 0
-      ? `No section matches "${question}". Try fewer or other words.\n`
-      : hits.map((hit) => toHitText(hit, values.full)).join('\n')
+    hits.length === 0 ? `No section matches "${question}". Try fewer or other words.\n` : hitsText
 
   recordSearch(project, {
     // Claude Code sets it, with the same id that its hooks get.

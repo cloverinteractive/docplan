@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs'
 import type { Project } from '../shared/project.js'
 import { readRows } from '../shared/sqlite.js'
-import { toUsagePath } from './usageRecord.js'
+import { TERMINAL_READS_TABLE, toUsagePath } from './usageRecord.js'
 
 type Use = {
   /** In UTC, as 2026-01-05T10:00:00.000Z. */
@@ -39,10 +39,15 @@ export type RecordedRead = Use & {
   readonly wholeTokens: number
 }
 
+/** A document that a terminal command read, or a folder that it searched, which ends in "/". */
+export type RecordedTerminalRead = Use & { readonly path: string }
+
 export type RecordedUsage = {
   readonly searches: readonly RecordedSearch[]
   readonly reads: readonly RecordedRead[]
 }
+
+type AllRecordedUsage = RecordedUsage & { readonly terminalReads: readonly RecordedTerminalRead[] }
 
 type SearchRow = Omit<RecordedSearch, 'isFull' | 'hits'> & {
   readonly isFull: number
@@ -53,17 +58,23 @@ type ReadRow = Omit<RecordedRead, 'isWhole'> & { readonly isWhole: number }
 
 const USE_COLUMNS = 'happened_at AS time, session, plan, plan_status AS planStatus'
 
+function hasTable(databasePath: string, table: string): boolean {
+  const sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = :table"
+
+  return readRows(databasePath, sql, { table }).length > 0
+}
+
 /**
  * Everything recorded, oldest first.
  *
  * @param since a day, as 2026-01-05, or empty for all of it
  */
-export function readUsage(project: Project, since: string): RecordedUsage {
+export function readUsage(project: Project, since: string): AllRecordedUsage {
   const usagePath = toUsagePath(project.root)
 
   // SQLite would create the file.
   if (!existsSync(usagePath)) {
-    return { searches: [], reads: [] }
+    return { searches: [], reads: [], terminalReads: [] }
   }
 
   // Dates in this format sort as text.
@@ -82,7 +93,16 @@ export function readUsage(project: Project, since: string): RecordedUsage {
     { since },
   ) as readonly ReadRow[]
 
+  const terminalReads = hasTable(usagePath, TERMINAL_READS_TABLE)
+    ? (readRows(
+        usagePath,
+        `SELECT ${USE_COLUMNS}, path FROM ${TERMINAL_READS_TABLE} ${condition}`,
+        { since },
+      ) as readonly RecordedTerminalRead[])
+    : []
+
   return {
+    terminalReads,
     searches: searchRows.map((row) => ({
       ...row,
       isFull: row.isFull === 1,

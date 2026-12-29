@@ -11,14 +11,29 @@ import {
 } from './measureUsage.js'
 import type { FollowedSearch, SearchOutcome, UsageTotals } from './measureUsage.js'
 import { readUsage } from './readUsage.js'
-import type { RecordedRead, RecordedSearch, RecordedUsage } from './readUsage.js'
+import type {
+  RecordedRead,
+  RecordedSearch,
+  RecordedTerminalRead,
+  RecordedUsage,
+} from './readUsage.js'
 
 const NO_PLAN = 'No plan'
 const COLUMN_GAP = '  '
 const SESSION_LENGTH = 8
 const MINUTE_LENGTH = '2026-01-05T10:00'.length
 
-const COLUMNS = ['Searches', 'Doc reads (partial)', 'Tokens', 'Whole docs', 'Saved']
+const COLUMNS = [
+  'Searches',
+  'Search tokens',
+  'Doc reads (partial)',
+  'Read tokens',
+  'Whole docs',
+  'Saved',
+]
+
+// With fewer documents, one long or short one decides the percentage, for better or worse.
+const FEWEST_DOCUMENTS = 3
 
 const OUTCOME_LABELS: Readonly<Record<SearchOutcome, string>> = {
   'printed-in-full': 'printed in full',
@@ -29,9 +44,9 @@ const OUTCOME_LABELS: Readonly<Record<SearchOutcome, string>> = {
   'not-known': 'not known',
 }
 
-const NOTES = `"Saved" is an estimate: what was used, against reading the same documents whole once in each session.
-Nobody can know what the agent would have read without docplan. Tokens are characters / 4. Documents
-opened with a terminal command, such as cat, aren't counted, nor are those of agents without a hook.`
+const NOTES = `"Saved" is an estimate: what the searches and the reads took, against reading the same documents whole
+once in each session. It needs ${FEWEST_DOCUMENTS} documents or more. Nobody can know what the agent would have read
+without docplan. Tokens are characters / 4. Agents without a hook only have their searches counted.`
 
 export type ReportOptions = {
   /** A day, as 2026-01-05, or empty for everything. */
@@ -48,8 +63,12 @@ function toNumberText(value: number): string {
   return value.toLocaleString('en-US')
 }
 
-function toSavedText({ usedTokens, wholeTokens }: UsageTotals): string {
-  return wholeTokens === 0 ? '-' : `${Math.round((1 - usedTokens / wholeTokens) * 100)}%`
+function toSavedText(totals: UsageTotals): string {
+  const { searchTokens, readTokens, documentCount, wholeTokens } = totals
+
+  return documentCount < FEWEST_DOCUMENTS
+    ? '-'
+    : `${Math.round((1 - (searchTokens + readTokens) / wholeTokens) * 100)}%`
 }
 
 function toTableLine(label: string, usage: RecordedUsage): TableLine {
@@ -58,8 +77,9 @@ function toTableLine(label: string, usage: RecordedUsage): TableLine {
   return [
     label,
     toNumberText(totals.searchCount),
+    toNumberText(totals.searchTokens),
     `${toNumberText(totals.readCount)} (${toNumberText(totals.partialReadCount)})`,
-    toNumberText(totals.usedTokens),
+    toNumberText(totals.readTokens),
     totals.wholeTokens === 0 ? '-' : toNumberText(totals.wholeTokens),
     toSavedText(totals),
   ]
@@ -130,37 +150,69 @@ function toCountsText(labels: readonly string[]): string {
     .join(', ')
 }
 
-function toDetailLines(
-  followedSearches: readonly FollowedSearch[],
-  docReads: readonly RecordedRead[],
-  ruleReads: readonly RecordedRead[],
+/** The reads that aren't in the table, with their tokens: nothing is left out in silence. */
+function toOtherReadsLine(
+  name: string,
+  reason: string,
+  reads: readonly RecordedRead[],
 ): readonly string[] {
+  const tokens = reads.reduce((total, { readTokens }) => total + readTokens, 0)
+
+  return reads.length === 0
+    ? []
+    : [
+        `Reads of ${name}: ${toNumberText(reads.length)}, again in the same session: ${toNumberText(countRepeatReads(reads))}, tokens: ${toNumberText(tokens)}. Not in the table: ${reason}.`,
+      ]
+}
+
+function toFullSearchesLine(followedSearches: readonly FollowedSearch[]): readonly string[] {
+  const fullSearches = followedSearches.filter(({ search }) => search.isFull)
+  const tokens = fullSearches.reduce((total, { search }) => total + search.outputTokens, 0)
+
+  return fullSearches.length === 0
+    ? []
+    : [
+        `Searches with --full: ${toNumberText(fullSearches.length)}, tokens: ${toNumberText(tokens)}.`,
+      ]
+}
+
+type Details = {
+  readonly followedSearches: readonly FollowedSearch[]
+  readonly docReads: readonly RecordedRead[]
+  readonly ruleReads: readonly RecordedRead[]
+  readonly planReads: readonly RecordedRead[]
+  readonly terminalReads: readonly RecordedTerminalRead[]
+}
+
+function toDetailLines(details: Details): readonly string[] {
+  const { followedSearches, docReads, ruleReads, planReads, terminalReads } = details
   const outcomes = followedSearches.map(({ outcome }) => OUTCOME_LABELS[outcome])
 
   const planStatuses = followedSearches
     .filter(({ search }) => search.plan !== '')
     .map(({ search }) => search.planStatus || 'without a status')
 
-  const ruleTokens = ruleReads.reduce((total, { readTokens }) => total + readTokens, 0)
-
   return [
     ...(outcomes.length > 0 ? [`After a search: ${toCountsText(outcomes)}.`] : []),
+    ...toFullSearchesLine(followedSearches),
     ...(planStatuses.length > 0
       ? [`Searches by the plan's status: ${toCountsText(planStatuses)}.`]
       : []),
     ...(docReads.length > 0
       ? [`Docs read again in the same session: ${toNumberText(countRepeatReads(docReads))}.`]
       : []),
-    ...(ruleReads.length > 0
+    ...(terminalReads.length > 0
       ? [
-          `Reads of rule files: ${toNumberText(ruleReads.length)}, again in the same session: ${toNumberText(countRepeatReads(ruleReads))}, tokens: ${toNumberText(ruleTokens)}. Not in the table: they are read whole on purpose.`,
+          `Docs read or searched from the terminal: ${toNumberText(terminalReads.length)}. Not in the table: how much was printed isn't known.`,
         ]
       : []),
+    ...toOtherReadsLine('plans', 'an agent rereads the plan it works on', planReads),
+    ...toOtherReadsLine('rule files', 'they are read whole on purpose', ruleReads),
   ]
 }
 
-function toMissedText(followedSearches: readonly FollowedSearch[]): string {
-  const missedSearches = findMissedSearches(followedSearches)
+function toMissedText(followedSearches: readonly FollowedSearch[], { settings }: Project): string {
+  const missedSearches = findMissedSearches(followedSearches, settings.synonyms)
 
   if (missedSearches.length === 0) {
     return 'No search led nowhere and then worked with other words.\n'
@@ -183,6 +235,10 @@ function isRuleFile({ settings }: Project, path: string): boolean {
   return settings.rules.some(({ core, folder }) => path === core || path.startsWith(`${folder}/`))
 }
 
+function isPlanFile({ settings }: Project, path: string): boolean {
+  return path.startsWith(`${settings.plansFolder}/`)
+}
+
 function toEmptyText(project: Project, since: string): string {
   if (!project.settings.recordUsage) {
     return 'Nothing to report: "recordUsage" is false in this project.\n'
@@ -197,24 +253,39 @@ export function toUsageReport(
   project: Project,
   { since, isBySession, hasMissed }: ReportOptions,
 ): string {
-  const { searches, reads } = readUsage(project, since)
+  const { searches, reads, terminalReads } = readUsage(project, since)
 
-  if (searches.length === 0 && reads.length === 0) {
+  if (searches.length === 0 && reads.length === 0 && terminalReads.length === 0) {
     return toEmptyText(project, since)
   }
 
-  const ruleReads = reads.filter(({ path }) => isRuleFile(project, path))
-  const docReads = reads.filter(({ path }) => !isRuleFile(project, path))
+  const isDoc = (path: string) => !isRuleFile(project, path) && !isPlanFile(project, path)
+  const docReads = reads.filter(({ path }) => isDoc(path))
 
-  // With the rule files: a search can lead to one.
+  // A --full search counts as reading its best document, and here only when that is a doc. What it
+  // printed always counts.
+  const tableSearches = searches.map((search) => ({
+    ...search,
+    hits: search.hits.slice(0, 1).filter(({ path }) => isDoc(path)),
+  }))
+
+  // With the rule files and the plans: a search can lead to one.
   const followedSearches = followSearches({ searches, reads })
 
   return [
-    toUsageTable({ searches, reads: docReads }, isBySession),
+    // Only plans, rule files or terminal commands leave no row for it.
+    ...(searches.length > 0 || docReads.length > 0
+      ? [toUsageTable({ searches: tableSearches, reads: docReads }, isBySession), '']
+      : []),
+    ...toDetailLines({
+      followedSearches,
+      docReads,
+      ruleReads: reads.filter(({ path }) => isRuleFile(project, path)),
+      planReads: reads.filter(({ path }) => isPlanFile(project, path)),
+      terminalReads: terminalReads.filter(({ path }) => isDoc(path)),
+    }),
     '',
-    ...toDetailLines(followedSearches, docReads, ruleReads),
-    '',
-    ...(hasMissed ? [toMissedText(followedSearches)] : []),
+    ...(hasMissed ? [toMissedText(followedSearches, project)] : []),
     NOTES,
     '',
   ].join('\n')

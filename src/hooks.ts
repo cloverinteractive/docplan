@@ -8,7 +8,8 @@ import { findHeaderProblems, findModelProblems } from './shared/documentHeader.j
 import { isRecord, openProject, SETTINGS_FILE } from './shared/project.js'
 import type { Project } from './shared/project.js'
 import { findSources, MARKDOWN_EXTENSION } from './shared/sources.js'
-import { recordDocumentRead } from './usage/usageRecord.js'
+import { findTerminalReads } from './usage/terminalReads.js'
+import { recordDocumentRead, recordTerminalReads } from './usage/usageRecord.js'
 
 const WHOLE_FILE_TOOL = 'Write'
 const MODEL_LINE_PATTERN = /^model:/m
@@ -127,9 +128,34 @@ export function recordReadDocument({ data }: HookInput): string {
   return ''
 }
 
+/** After an agent runs a command, writes down the documents it read. Never the command. Says nothing. */
+export function recordTerminalCommand({ data, folder }: HookInput): string {
+  const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
+  const { command } = toolInput
+
+  if (!isRecord(data) || typeof command !== 'string') {
+    return ''
+  }
+
+  const commandFolder = typeof data.cwd === 'string' ? data.cwd : folder
+  const project = openProject(commandFolder)
+
+  if (!existsSync(join(project.root, SETTINGS_FILE))) {
+    return ''
+  }
+
+  recordTerminalReads(project, {
+    session: typeof data.session_id === 'string' ? data.session_id : '',
+    paths: findTerminalReads(project, { command, folder: commandFolder }),
+  })
+
+  return ''
+}
+
 const HOOKS = new Map([
   ['document-saved', toDocumentSavedAnswer],
   ['document-read', recordReadDocument],
+  ['terminal-read', recordTerminalCommand],
   ['after-compact', toAfterCompactAnswer],
 ])
 

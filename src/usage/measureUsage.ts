@@ -1,5 +1,6 @@
 // Turns the recorded searches and reads into the numbers of `docplan usage`.
 
+import { hasCommonWord } from '../search/matchQuery.js'
 import type { RecordedRead, RecordedSearch, RecordedUsage } from './readUsage.js'
 
 const DAY_LENGTH = '2026-01-05'.length
@@ -8,9 +9,12 @@ export type UsageTotals = {
   readonly searchCount: number
   readonly readCount: number
   readonly partialReadCount: number
-  /** What the searches printed, and the lines that were read. */
-  readonly usedTokens: number
-  /** The same documents read whole, once in each session. 0 when no read is known. */
+  /** What the searches printed: what docplan itself costs. */
+  readonly searchTokens: number
+  readonly readTokens: number
+  /** How many different documents were read, counted once in each session. */
+  readonly documentCount: number
+  /** Those documents read whole. 0 when no read is known. */
   readonly wholeTokens: number
 }
 
@@ -66,7 +70,7 @@ function toSum(numbers: Iterable<number>): number {
   return [...numbers].reduce((total, number) => total + number, 0)
 }
 
-/** @param usage without the rule files, which are read whole on purpose */
+/** @param usage without the reads of rule files and plans, which say nothing about the search */
 export function toTotals({ searches, reads }: RecordedUsage): UsageTotals {
   // Printing sections in full is a way to read them. Only the best one counts as a document that would
   // have been opened: counting all of them would make the search look better than it is.
@@ -93,9 +97,9 @@ export function toTotals({ searches, reads }: RecordedUsage): UsageTotals {
     searchCount: searches.length,
     readCount: reads.length,
     partialReadCount: reads.filter(({ isWhole }) => !isWhole).length,
-    usedTokens:
-      toSum(searches.map(({ outputTokens }) => outputTokens)) +
-      toSum(reads.map(({ readTokens }) => readTokens)),
+    searchTokens: toSum(searches.map(({ outputTokens }) => outputTokens)),
+    readTokens: toSum(reads.map(({ readTokens }) => readTokens)),
+    documentCount: wholeTokensByDocument.size,
     wholeTokens: toSum(wholeTokensByDocument.values()),
   }
 }
@@ -184,9 +188,13 @@ export function followSearches({ searches, reads }: RecordedUsage): readonly Fol
   })
 }
 
-/** Searches that led nowhere, when the next one in the session had other words and did find it. */
+/**
+ * Searches that led nowhere, when the next one in the session had other words and did find it. They share
+ * a word or a synonym: agents ask about several things in a row, and those say nothing about each other.
+ */
 export function findMissedSearches(
   followedSearches: readonly FollowedSearch[],
+  synonymGroups: readonly (readonly string[])[],
 ): readonly MissedSearch[] {
   return followedSearches.flatMap(({ search, outcome }, searchIndex) => {
     const next = followedSearches[searchIndex + 1]
@@ -196,6 +204,7 @@ export function findMissedSearches(
       next !== undefined &&
       toSessionKey(next.search) === toSessionKey(search) &&
       next.search.question !== search.question &&
+      hasCommonWord(next.search.question, search.question, synonymGroups) &&
       ['printed-in-full', 'read-at-lines', 'read-whole'].includes(next.outcome)
 
     return isMiss && isNextFound

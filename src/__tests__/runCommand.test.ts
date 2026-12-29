@@ -182,6 +182,40 @@ describe('docplan search', () => {
   })
 })
 
+describe('docplan search --full', () => {
+  it('prints the best section whole however long, and only the lines of what does not fit', (test) => {
+    const longText = 'The letter goes out.\n'.repeat(500)
+
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/letters.md': `# Letter\n${longText}`,
+      'docs/other.md': `# Other\n${longText}`,
+    })
+
+    const { output } = runCommand(['search', 'letter', '--full'], root)
+
+    assert.match(output, /^== docs\/letters\.md:1-501 {2}Letter\n/)
+    assert.equal(output.split('The letter goes out.\n').length - 1, 500)
+
+    assert.match(
+      output,
+      /\nNot printed whole, to keep this short:\n\ndocs\/other\.md:1-501 {2}Other\n/,
+    )
+  })
+
+  it('prints several when they fit', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/letters.md': '# Letter\nIt goes out.\n## Letter box\nIt comes in.\n',
+    })
+
+    const { output } = runCommand(['search', 'letter', '--full'], root)
+
+    assert.equal(output.split('== docs/letters.md').length - 1, 2)
+    assert.doesNotMatch(output, /Not printed whole/)
+  })
+})
+
 describe('docplan list', () => {
   it('shows the status, model and summary of the documents under a path', (test) => {
     const root = createProject(test, PROJECT_FILES)

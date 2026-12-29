@@ -1,4 +1,9 @@
+import { estimateTokens } from '../shared/estimateTokens.js'
 import type { IndexedDocument, SectionHit } from './findSections.js'
+
+// What --full prints before it gives only the lines. In a project with 520 sections, 95% of them have
+// under 1,100 tokens, so the best one usually fits with room for others.
+const FULL_TOKENS = 2000
 
 /** What the search prints for one hit: its location and a snippet, or its whole body. */
 export function toHitText(hit: SectionHit, isFull: boolean): string {
@@ -12,6 +17,35 @@ export function toHitText(hit: SectionHit, isFull: boolean): string {
   const snippet = hit.snippet.replaceAll(/\s+/g, ' ').trim()
 
   return `${location}${heading}\n    ${snippet}\n`
+}
+
+/**
+ * The best sections whole, as many as fit, and only the lines of the rest. The best one is always whole:
+ * it is what was asked for.
+ */
+export function toFullText(hits: readonly SectionHit[]): string {
+  const wholeTexts: string[] = []
+  let usedTokens = 0
+
+  for (const hit of hits) {
+    const text = toHitText(hit, true)
+
+    usedTokens += estimateTokens(text)
+
+    if (wholeTexts.length > 0 && usedTokens > FULL_TOKENS) {
+      break
+    }
+
+    wholeTexts.push(text)
+  }
+
+  const otherHits = hits.slice(wholeTexts.length)
+
+  return [
+    ...wholeTexts,
+    ...(otherHits.length > 0 ? ['Not printed whole, to keep this short:\n'] : []),
+    ...otherHits.map((hit) => toHitText(hit, false)),
+  ].join('\n')
 }
 
 /** One line of the list: the path, then the header's status, suggested model and summary. */

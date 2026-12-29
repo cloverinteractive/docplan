@@ -16,6 +16,9 @@ import type { SqlValue } from '../shared/sqlite.js'
 
 const USAGE_FILE = 'usage.db'
 
+/** Since 0.3.0: a file from before doesn't have it until the next use is written down. */
+export const TERMINAL_READS_TABLE = 'terminal_reads'
+
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS searches (
   id INTEGER PRIMARY KEY,
@@ -42,6 +45,14 @@ CREATE TABLE IF NOT EXISTS document_reads (
   read_tokens INTEGER NOT NULL,
   whole_tokens INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ${TERMINAL_READS_TABLE} (
+  id INTEGER PRIMARY KEY,
+  happened_at TEXT NOT NULL,
+  session TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  plan_status TEXT NOT NULL,
+  path TEXT NOT NULL
+);
 `
 
 export type SearchUse = {
@@ -63,6 +74,12 @@ export type DocumentUse = {
   readonly firstLine: number | undefined
   /** Undefined when the read goes to the end. */
   readonly lineCount: number | undefined
+}
+
+export type TerminalReads = {
+  readonly session: string
+  /** Relative to the project root. A folder that was searched ends in "/". */
+  readonly paths: readonly string[]
 }
 
 export function toUsagePath(root: string): string {
@@ -91,27 +108,30 @@ function findCurrentPlan(project: Project): Plan | undefined {
   )
 }
 
-function addRow(project: Project, table: string, row: Readonly<Record<string, SqlValue>>): void {
+type Row = Readonly<Record<string, SqlValue>>
+
+function addRows(project: Project, table: string, rows: readonly Row[]): void {
   const plan = findCurrentPlan(project)
 
-  const fullRow: Readonly<Record<string, SqlValue>> = {
-    happened_at: new Date().toISOString(),
-    plan: plan?.name ?? '',
-    plan_status: plan?.status ?? '',
-    ...row,
-  }
+  const inserts = rows.map((row) => {
+    const fullRow: Row = {
+      happened_at: new Date().toISOString(),
+      plan: plan?.name ?? '',
+      plan_status: plan?.status ?? '',
+      ...row,
+    }
 
-  const columns = Object.keys(fullRow)
-  const placeholders = columns.map(() => '?').join(', ')
+    const columns = Object.keys(fullRow)
+    const placeholders = columns.map(() => '?').join(', ')
 
-  createLocalFolder(project.root)
-
-  writeRows(toUsagePath(project.root), SCHEMA_SQL, [
-    {
+    return {
       sql: `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders});`,
       values: Object.values(fullRow),
-    },
-  ])
+    }
+  })
+
+  createLocalFolder(project.root)
+  writeRows(toUsagePath(project.root), SCHEMA_SQL, inserts)
 }
 
 /** Never fails: a search must answer even when its use can't be written down. */
@@ -130,14 +150,16 @@ export function recordSearch(project: Project, use: SearchUse): void {
       wholeTokens: estimateTokens(readFileSync(join(project.root, path), 'utf8')),
     }))
 
-    addRow(project, 'searches', {
-      session: use.session,
-      question: use.question,
-      path_prefix: use.pathPrefix,
-      is_full: Number(use.isFull),
-      hits: JSON.stringify(hits),
-      output_tokens: estimateTokens(use.output),
-    })
+    addRows(project, 'searches', [
+      {
+        session: use.session,
+        question: use.question,
+        path_prefix: use.pathPrefix,
+        is_full: Number(use.isFull),
+        hits: JSON.stringify(hits),
+        output_tokens: estimateTokens(use.output),
+      },
+    ])
   } catch {
     // Such as a folder that can't be written to.
   }
@@ -156,13 +178,28 @@ export function recordDocumentRead(project: Project, use: DocumentUse): void {
   const isWhole = startLine === 1 && endLine === lines.length
   const readText = isWhole ? text : lines.slice(startLine - 1, endLine).join('\n')
 
-  addRow(project, 'document_reads', {
-    session: use.session,
-    path: use.path,
-    start_line: startLine,
-    end_line: endLine,
-    is_whole: Number(isWhole),
-    read_tokens: estimateTokens(readText),
-    whole_tokens: estimateTokens(text),
-  })
+  addRows(project, 'document_reads', [
+    {
+      session: use.session,
+      path: use.path,
+      start_line: startLine,
+      end_line: endLine,
+      is_whole: Number(isWhole),
+      read_tokens: estimateTokens(readText),
+      whole_tokens: estimateTokens(text),
+    },
+  ])
+}
+
+/** Only which ones: how much of them the command printed isn't known. */
+export function recordTerminalReads(project: Project, { session, paths }: TerminalReads): void {
+  if (!project.settings.recordUsage || paths.length === 0) {
+    return
+  }
+
+  addRows(
+    project,
+    TERMINAL_READS_TABLE,
+    paths.map((path) => ({ session, path })),
+  )
 }

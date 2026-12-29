@@ -4,12 +4,15 @@ import { join } from 'node:path'
 import { beforeEach, describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
 import { createProject } from '../../shared/__tests__/temporaryProject.js'
+import { writeRows } from '../../shared/sqlite.js'
 import { toUsagePath } from '../usageRecord.js'
 
 const PROJECT_FILES = {
   'docplan.config.json': '{}',
   'AGENTS.md': '# Rules\n',
   'agents/testing.md': '# Testing\nTest it.\n',
+  'docs/about.md': '# About\nWho we are.\n',
+  'docs/home.md': '# Home\nThe first page.\n',
   'docs/forms.md': `# Forms\n${'Intro.\n'.repeat(200)}## Sending\nA form goes to the server.\n`,
 }
 
@@ -36,9 +39,11 @@ describe('docplan usage', () => {
       'docplan.config.json': '{ "folders": ["docs", "agents"] }',
     })
 
-    runCommand(['search', 'questionnaire'], root)
-    runCommand(['search', 'sending'], root)
+    runCommand(['search', 'server questionnaire'], root)
+    runCommand(['search', 'server sending'], root)
     readDocument(root, 'docs/forms.md', 2)
+    readDocument(root, 'docs/home.md')
+    readDocument(root, 'docs/about.md')
     readDocument(root, 'agents/testing.md')
 
     const { output, exitCode } = runCommand(['usage'], root)
@@ -47,10 +52,10 @@ describe('docplan usage', () => {
 
     assert.match(
       output,
-      /^Plan {5}Searches {2}Doc reads \(partial\) {2}Tokens {2}Whole docs {2}Saved$/m,
+      /^Plan {5}Searches {2}Search tokens {2}Doc reads \(partial\) {2}Read tokens {2}Whole docs {2}Saved$/m,
     )
 
-    assert.match(output, /^No plan +2 +1 \(1\) +\d+ +\d+ +\d+%$/m)
+    assert.match(output, /^No plan +2 +\d+ +3 \(1\) +\d+ +\d+ +\d+%$/m)
     assert.match(output, /^After a search: 1 nothing read, 1 read at the lines found\.$/m)
     assert.match(output, /^Reads of rule files: 1, again in the same session: 0, /m)
     assert.match(output, /is an estimate/)
@@ -59,13 +64,68 @@ describe('docplan usage', () => {
 
     assert.match(
       runCommand(['usage', '--missed'], root).output,
-      /"questionnaire", then "sending" found docs\/forms\.md/,
+      /"server questionnaire", then "server sending" found docs\/forms\.md/,
     )
 
     assert.match(
       runCommand(['usage', '--sessions'], root).output,
       /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} session- +2 /m,
     )
+  })
+
+  it('keeps plans and terminal commands out of the table, and still shows them', (test) => {
+    const root = createProject(test, {
+      ...PROJECT_FILES,
+      'docs/plans/01-forms.md': '# Plan\nThe zebra form.\n',
+    })
+
+    const hookInput = {
+      session_id: SESSION,
+      cwd: root,
+      tool_input: { command: 'cat docs/forms.md docs/plans/01-forms.md' },
+    }
+
+    runCommand(['search', 'zebra', '--full'], root)
+    readDocument(root, 'docs/plans/01-forms.md')
+    readDocument(root, 'docs/plans/01-forms.md')
+
+    assert.equal(
+      runCommand(['hook', 'terminal-read'], root, () => JSON.stringify(hookInput)).output,
+      '',
+    )
+
+    const { output } = runCommand(['usage'], root)
+
+    assert.match(output, /^No plan +1 +\d+ +0 \(0\) +0 +- +-$/m)
+    assert.match(output, /^Searches with --full: 1, tokens: \d+\.$/m)
+    assert.match(output, /^Reads of plans: 2, again in the same session: 1, tokens: \d+\. Not in/m)
+    assert.match(output, /^Docs read or searched from the terminal: 1\. Not in/m)
+  })
+
+  it('leaves out the table when nothing belongs in it', (test) => {
+    const root = createProject(test, { ...PROJECT_FILES, 'docs/plans/01-forms.md': '# Plan\n' })
+
+    readDocument(root, 'docs/plans/01-forms.md')
+
+    assert.match(runCommand(['usage'], root).output, /^Reads of plans: 1, /)
+  })
+
+  it('gives no percentage for a couple of documents, whatever it would be', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    readDocument(root, 'docs/forms.md', 2)
+    readDocument(root, 'docs/home.md')
+
+    assert.match(runCommand(['usage'], root).output, /^No plan +0 +0 +2 \(1\) +\d+ +\d+ +-$/m)
+  })
+
+  it('reads a record from before terminal commands were in it', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    runCommand(['search', 'sending'], root)
+    writeRows(toUsagePath(root), 'DROP TABLE terminal_reads;', [])
+
+    assert.match(runCommand(['usage'], root).output, /^No plan +1 /m)
   })
 
   it('reports the searches of an agent that says nothing else', (test) => {
@@ -76,7 +136,7 @@ describe('docplan usage', () => {
 
     const { output } = runCommand(['usage', '--sessions'], root)
 
-    assert.match(output, /^\d{4}-\d{2}-\d{2} +1 +0 \(0\) +\d+ +- +-$/m)
+    assert.match(output, /^\d{4}-\d{2}-\d{2} +1 +\d+ +0 \(0\) +0 +- +-$/m)
     assert.match(output, /After a search: 1 not known\./)
   })
 

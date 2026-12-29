@@ -33,12 +33,8 @@ export function findSynonyms(word: string, synonymGroups: SynonymGroups): readon
   return matchingGroups.flat().filter((groupWord) => !lookupForms.includes(groupWord))
 }
 
-/**
- * Each meaningful word, a camel case name also as its words, and the synonyms, quoted and joined with
- * OR, so the sections that hold the most of them rank first. Quoted words match only next to each other.
- * Empty when no word is left.
- */
-export function toMatchQuery(question: string, synonymGroups: SynonymGroups): string {
+/** Each meaningful word, a camel case name also as its words, and the synonyms. Each one once. */
+function toSearchWords(question: string, synonymGroups: SynonymGroups): readonly string[] {
   const words = question.match(WORD_PATTERN) ?? []
   const meaningfulWords = words.filter((word) => !STOP_WORDS.has(word.toLowerCase()))
 
@@ -48,5 +44,32 @@ export function toMatchQuery(question: string, synonymGroups: SynonymGroups): st
     ...findSynonyms(word.toLowerCase(), synonymGroups),
   ])
 
-  return [...new Set(expandedWords)].map((word) => `"${word.replaceAll('"', '""')}"`).join(' OR ')
+  return [...new Set(expandedWords)]
+}
+
+/**
+ * The words quoted and joined with OR, so the sections that hold the most of them rank first. Quoted
+ * words match only next to each other. Empty when no word is left.
+ */
+export function toMatchQuery(question: string, synonymGroups: SynonymGroups): string {
+  return toSearchWords(question, synonymGroups)
+    .map((word) => `"${word.replaceAll('"', '""')}"`)
+    .join(' OR ')
+}
+
+/** Whether two questions share a word or a synonym, in the singular or the plural. */
+export function hasCommonWord(
+  firstQuestion: string,
+  secondQuestion: string,
+  synonymGroups: SynonymGroups,
+): boolean {
+  const toForms = (question: string) =>
+    toSearchWords(question, synonymGroups)
+      // "contact dialog", from ContactDialog, is two words.
+      .flatMap((words) => words.split(' '))
+      .flatMap((word) => toLookupForms(word))
+
+  const firstForms = new Set(toForms(firstQuestion))
+
+  return toForms(secondQuestion).some((form) => firstForms.has(form))
 }
