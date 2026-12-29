@@ -83,6 +83,8 @@ change it after reading only that folder.
 
 - **Write what the code doesn't show:** rules, limits, how parts work together, and why. A list of names and files is
   found faster in the code, and goes out of date.
+- **Name the constant next to its rule,** such as "up to 4 photos (`MAX_PHOTOS`)". Whoever needs the code can grep for it
+  instead of guessing its name.
 - **One topic per section,** under a heading with the words that someone would type.
 - **Put the whole answer in one section.** An agent that finds it there can stop. The search returns it without its
   neighbors, so it has to make sense alone.

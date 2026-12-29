@@ -70,6 +70,9 @@ Grep finds a name in one step. In our test with an agent, docplan didn't help wh
 | Add the rank of a section's best part                         | Found no more                                                           |
 | Split long sections by hand                                   | Two were split, and it didn't help. `doctor` now suggests it last       |
 | Let `doctor` list sections with only a diagram or a table     | 32 of the 34 it listed were tables, most of them fine as tables         |
+| Search the docs and grep the code in the same step            | 69,000 tokens for a question about both, instead of 46,000              |
+| Print where the code names in the best section are defined    | Right for none of the three questions that needed a place in the code   |
+| Point to grep when a search is only a code name               | None of 78 searches in real work was one                                |
 
 Words that say little, such as "they", "have" and "many", are ignored: one more question came first. "get" and "not" still
 count, because they mean something in "GET /orders" and "not found".
@@ -79,3 +82,7 @@ count, because they mean something in "GET /orders" and "not found".
 It is in the [README](../README.md#with-an-agent): 23% fewer tokens in total, but 42% more for a question that needed both
 the docs and the code. It was one project, four questions and three runs each, and the same question can take almost twice
 as many tokens from one run to the next. It says nothing about long sessions or projects with poor docs.
+
+The question that got worse asked for two limits and where the code sets them. With docplan the agent read less text, but
+took more steps, and each step sends the whole conversation again. The section gave the limits without the names of their
+constants, so it still had to look in the code. For a value and its place, grep alone is cheaper.
