@@ -25,9 +25,9 @@ fix doesn't need one.
 
 ## Working on a plan
 
-- Start in a new session: read the plan whole, then what it lists, and search for the rest. Later, `docplan plan show`
-  prints the phase to work on. Tick what is done.
-- Finish a phase, run the checks and stop for a review before the next one.
+- Start in a new session: read the plan whole, then what it lists, and search for the rest. Tick what is done.
+- Finish a phase, run the checks and stop for a review. Start the next one in a new session: `docplan plan show` prints
+  the phase to work on.
 - When the work shows that the plan is wrong, change the plan first.
 - Before merging, move the facts that will still matter to `docs/`, and name those documents in the plan's `docs` field.
   An archived plan isn't searched. `docplan plan to-docs` has the steps.
