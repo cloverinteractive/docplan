@@ -234,7 +234,7 @@ The last four are hooks, which each agent does in its own way. With another agen
 | [`search "<words>"`](#search)                     | Prints the best section, and where the next ones are       | `--limit`, `--path`, `--full`, `--brief`, `--rebuild` |
 | [`index`](#search-by-meaning)                     | Gets the documents ready to search by meaning              | `--workers`                                           |
 | [`list`](#search)                                 | Lists the documents with their status and summary          | `--path`                                              |
-| [`check`](#checks)                                | Checks the document headers and the rule files             |                                                       |
+| [`check`](#checks)                                | Checks the document headers, the rule files and the links  |                                                       |
 | [`doctor`](#suggestions)                          | Suggests what would help agents find things                | `--all`                                               |
 | [`plan new <title>`](#plans)                      | Creates the next numbered plan                             | `--branch`                                            |
 | [`plan list`](#plans)                             | Lists the open plans, and what each one waits for          |                                                       |
@@ -326,7 +326,7 @@ None dropped out of the first five. We chose how much meaning counts with these 
 
 - **A question with a code name,** such as `ContactDialog`, `MAX_PHOTOS` or a path, is only searched by words. That finds them better, and as fast as before.
 - **When the add-on can't be used,** the search goes on by words and says why.
-- **`benchmark` says which search it used,** since two computers differ when only one has run `docplan index`. `check` always uses words.
+- **`benchmark` says which search it used,** and when the earlier run used another one, since two computers differ when only one has run `docplan index`. `check` always uses words.
 - **It only knows English well.** We haven't tested other languages.
 
 How do I turn on the search by meaning, and is it worth it for my project?
@@ -495,6 +495,8 @@ After that, Claude Code is reminded when a plan becomes `built`, `plan archive` 
 Run it before a commit or in CI.
 
 It also warns, without failing, when a question at the end of a section finds another section first. Then two sections answer it, or its own needs the question's words in its heading. Plans and rule files are left out.
+
+And it warns about links to a document, or to a heading in one, that isn't there, such as after you split a document. It leaves out plans and templates, and doesn't know headings that are underlined with `===` or `---` instead of starting with `#`.
 
 ## Suggestions
 

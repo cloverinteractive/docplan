@@ -19,7 +19,7 @@ import { readTextFile } from '../shared/readTextFile.js'
 import { splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 import { keepBenchmark, readKeptBenchmark, toChangeLines } from './benchmarkChanges.js'
-import type { QuestionResult } from './benchmarkChanges.js'
+import type { KeptBenchmark, QuestionResult } from './benchmarkChanges.js'
 import { DEFAULT_LIMIT } from './findSections.js'
 import type { SectionHit } from './findSections.js'
 import { findMeaningfulWords } from './matchQuery.js'
@@ -278,20 +278,20 @@ function toQuestionResult(measurement: Measurement): QuestionResult {
  */
 function compareWithKept(
   root: string,
-  results: readonly QuestionResult[],
+  benchmark: KeptBenchmark,
   isKeepingEarlier: boolean,
 ): readonly string[] {
   const keptBenchmark = readKeptBenchmark(root)
 
   if (keptBenchmark === undefined || !isKeepingEarlier) {
     try {
-      keepBenchmark(root, { date: toDateText(new Date()), results })
+      keepBenchmark(root, benchmark)
     } catch {
       // Such as a folder that can't be written to. The result is still shown.
     }
   }
 
-  return keptBenchmark === undefined ? [] : ['', ...toChangeLines(keptBenchmark, results)]
+  return keptBenchmark === undefined ? [] : ['', ...toChangeLines(keptBenchmark, benchmark)]
 }
 
 /** Two computers give other results when only one has the add-on. Nothing without it. */
@@ -328,7 +328,11 @@ export function runBenchmark(
 
   const changeLines = compareWithKept(
     project.root,
-    results.map((result) => toQuestionResult(result)),
+    {
+      date: toDateText(new Date()),
+      isByMeaning: ranking !== undefined,
+      results: results.map((result) => toQuestionResult(result)),
+    },
     isKeepingEarlier,
   )
 

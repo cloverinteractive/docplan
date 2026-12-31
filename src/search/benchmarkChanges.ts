@@ -28,6 +28,8 @@ export type QuestionResult = {
 export type KeptBenchmark = {
   /** The local day, as YYYY-MM-DD. */
   readonly date: string
+  /** Whether it also searched by meaning. Undefined in a run that a version before 0.5.1 kept. */
+  readonly isByMeaning: boolean | undefined
   readonly results: readonly QuestionResult[]
 }
 
@@ -62,7 +64,11 @@ export function readKeptBenchmark(root: string): KeptBenchmark | undefined {
       typeof kept.date === 'string' &&
       Array.isArray(kept.results) &&
       kept.results.every(isQuestionResult)
-      ? { date: kept.date, results: kept.results }
+      ? {
+          date: kept.date,
+          isByMeaning: typeof kept.isByMeaning === 'boolean' ? kept.isByMeaning : undefined,
+          results: kept.results,
+        }
       : undefined
   } catch {
     return undefined
@@ -177,16 +183,28 @@ function toCostLines(comparisons: readonly Comparison[]): readonly string[] {
   ]
 }
 
+/** When only one of the runs used the add-on, the documents may not be what changed the results. */
+function toOtherSearchLines(before: KeptBenchmark, now: KeptBenchmark): readonly string[] {
+  if (before.isByMeaning === undefined || before.isByMeaning === now.isByMeaning) {
+    return []
+  }
+
+  return [
+    before.isByMeaning
+      ? 'That run also searched by meaning, and this one only by words. That alone can move results.'
+      : 'That run searched only by words, and this one also by meaning. That alone can move results.',
+  ]
+}
+
 /** What moved between two runs. Only the questions that are in both count. */
-export function toChangeLines(
-  { date, results }: KeptBenchmark,
-  now: readonly QuestionResult[],
-): readonly string[] {
-  const comparisons = compareResults(results, now)
-  const newCount = now.length - comparisons.length
+export function toChangeLines(before: KeptBenchmark, now: KeptBenchmark): readonly string[] {
+  const { date } = before
+  const comparisons = compareResults(before.results, now.results)
+  const newCount = now.results.length - comparisons.length
   const otherPlaceCount = comparisons.filter((comparison) => hasOtherPlace(comparison)).length
 
   const noteLines = [
+    ...toOtherSearchLines(before, now),
     ...(otherPlaceCount > 0
       ? [`Questions that expect another place now, still compared: ${otherPlaceCount}`]
       : []),
@@ -197,7 +215,7 @@ export function toChangeLines(
     return [`Since the run of ${date}: no question is the same.`]
   }
 
-  const resultsBefore = comparisons.map(({ before }) => before)
+  const resultsBefore = comparisons.map((comparison) => comparison.before)
   const resultsNow = comparisons.map((comparison) => comparison.now)
   const lowerQuestions = comparisons.filter((comparison) => isLower(comparison))
   const higherQuestions = comparisons.filter((comparison) => isHigher(comparison))

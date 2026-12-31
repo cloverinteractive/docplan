@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
 import { createProject, writeProjectFile } from '../../shared/__tests__/temporaryProject.js'
@@ -156,14 +158,16 @@ describe('docplan search, by meaning', () => {
   })
 })
 
+const BENCHMARK_FILES = {
+  ...PROJECT_FILES,
+  'docplan.questions.json': JSON.stringify([
+    { question: 'undo it', path: 'docs/b-bids.md', heading: 'Bids' },
+  ]),
+}
+
 describe('docplan benchmark, by meaning', () => {
   it('says which search it measured', (test) => {
-    const root = createProject(test, {
-      ...PROJECT_FILES,
-      'docplan.questions.json': JSON.stringify([
-        { question: 'undo it', path: 'docs/b-bids.md', heading: 'Bids' },
-      ]),
-    })
+    const root = createProject(test, BENCHMARK_FILES)
 
     const { output: outputBefore } = run(root, ['benchmark'])
 
@@ -175,5 +179,44 @@ describe('docplan benchmark, by meaning', () => {
     assert.match(outputBefore, /Found first: 0\/1/)
     assert.match(output, /^Searched by words and by meaning\.\n/)
     assert.match(output, /Found first: 1\/1/)
+  })
+
+  it('says when the earlier run used another search', (test) => {
+    const root = createProject(test, BENCHMARK_FILES)
+
+    run(root, ['benchmark'])
+    run(root, ['index'])
+
+    assert.match(
+      run(root, ['benchmark']).output,
+      /^That run searched only by words, and this one also by meaning\./m,
+    )
+
+    assert.doesNotMatch(run(root, ['benchmark']).output, /That run/)
+
+    rmSync(join(root, '.docplan/meaning.db'))
+
+    assert.match(
+      run(root, ['benchmark']).output,
+      /^That run also searched by meaning, and this one only by words\./m,
+    )
+  })
+
+  it('says nothing about the search of a run that an earlier version kept', (test) => {
+    const root = createProject(test, BENCHMARK_FILES)
+
+    const keptPath = join(root, '.docplan/benchmark.json')
+
+    run(root, ['benchmark'])
+
+    const kept = JSON.parse(readFileSync(keptPath, 'utf8')) as Record<string, unknown>
+
+    writeFileSync(keptPath, JSON.stringify({ ...kept, isByMeaning: undefined }))
+    run(root, ['index'])
+
+    const { output } = run(root, ['benchmark'])
+
+    assert.match(output, /^Up: 1$/m)
+    assert.doesNotMatch(output, /That run/)
   })
 })
