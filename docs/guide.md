@@ -43,6 +43,9 @@ An agent already has a good way to search code. Send it to the docs only for wha
 In our test, docplan saved most when one section had the whole answer. It cost more than grep alone when the question was
 about a place in the code. Agents still look in both more often than they need to.
 
+Where it is installed, [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) is a faster grep: two searches in a web app
+took 0.2 seconds each instead of 2 to 4. It skips the files that git ignores, so it doesn't find plans kept out of git.
+
 ## Writing AGENTS.md
 
 - **Keep it short.** `docplan check` fails above 200 lines. When it grows, move the detail to

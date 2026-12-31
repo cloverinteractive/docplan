@@ -4,40 +4,8 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
 import { createProject } from '../../shared/__tests__/temporaryProject.js'
-import { readClosingQuestions } from '../sectionQuestions.js'
 
 const SETTINGS = JSON.stringify({ documentFields: [] })
-
-describe('readClosingQuestions', () => {
-  it('reads the questions that the last paragraph starts with', () => {
-    assert.deepEqual(
-      readClosingQuestions('## Photos\nUp to 4.\n\nHow many photos can a job\nhave?'),
-      ['How many photos can a job have?'],
-    )
-
-    assert.deepEqual(readClosingQuestions('Text.\r\n\r\nHow many? How big? Up to 10 MB.\r\n'), [
-      'How many?',
-      'How big?',
-    ])
-  })
-
-  it('leaves out a question inside a paragraph, a list, a table or code', () => {
-    const bodies = [
-      'How many?\n\nUp to 4.',
-      'Up to 4. Is that enough?',
-      '- How many?',
-      '1. How many?',
-      '| How many? |',
-      '> How many?',
-      '## How many?',
-      '```\nhow many?\n```',
-    ]
-
-    for (const body of bodies) {
-      assert.deepEqual(readClosingQuestions(body), [], body)
-    }
-  })
-})
 
 describe('docplan check, on the questions of sections', () => {
   it('warns about one that finds another section first, without failing', (test) => {

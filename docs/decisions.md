@@ -9,8 +9,22 @@ either, and the tokens don't go up. [Contributing](../CONTRIBUTING.md#trying-an-
 
 ## Why there are no embeddings
 
-Added to the search by words, they brought one or two more questions of 47 to the first place, and lost one or two of 55
-searches for code names. We tried two small models that run on the computer. "Both" adds the two rankings:
+They find more, but they aren't ready to ship. They do better on questions in everyday words, which don't use the words of
+the documents. We tried them twice, with small models that run on the computer. The second time, with whole questions, we
+compared the search by words with both rankings added (bge-small):
+
+| Questions                      | Words, first | Words, first five | Both, first | Both, first five |
+| ------------------------------ | ------------ | ----------------- | ----------- | ---------------- |
+| Web app, 148 in everyday words | 33           | 71                | 45          | 103              |
+| Web app, 54 of ours            | 33           | 51                | 37          | 51               |
+| Web app, the same 54 reworded  | 31           | 51                | 40          | 51               |
+| Website, 12 in everyday words  | 3            | 10                | 6           | 12               |
+| Website, 16 of ours            | 12           | 16                | 13          | 16               |
+
+That test didn't measure tokens or searches for code names. An optional add-on has to pass both before it is built.
+
+The first time, with the 47 questions of the web app, they brought one or two more to the first place, and lost one or two
+of 55 searches for code names:
 
 | Search                  | Web app, first | Web app, first five | Tokens  | Website, first |
 | ----------------------- | -------------- | ------------------- | ------- | -------------- |
@@ -20,8 +34,8 @@ searches for code names. We tried two small models that run on the computer. "Bo
 | Both, MiniLM            | 29 of 47       | 41 of 47            | 97,747  | 12 of 16       |
 | Both, bge-small         | 28 of 47       | 42 of 47            | 92,872  | 14 of 16       |
 
-They also cost a model, a library of 378 MB, and two to three minutes to index the web app instead of under a second.
-Adding `keywords` to five documents got 43 of 47, with 59,705 tokens. Whoever wrote them knew the misses, so that is the
+They also cost a model of 23 or 33 MB, a library of 377 MB as npm installs it, about 0.3 to 0.4 seconds more in each search,
+and two to four minutes to index the web app instead of under a second. In the first test, adding `keywords` to five documents got 43 of 47, with 59,705 tokens. Whoever wrote them knew the misses, so that is the
 best case.
 
 ## Why there is no API or MCP server
@@ -89,6 +103,13 @@ all of those questions didn't take the place of any document. Whether questions 
 were the same, so the warning doesn't say to take them out.
 
 Can a document list its questions in the header? No, each one goes in the section that answers it.
+
+## Why a closing question doesn't choose the part of a long section
+
+A long section is still found by its question, but the question doesn't choose the part that is shown. In 0.4.0 it did, and
+the end of the section came up. We searched for the 20 questions that ended long sections in the web app, in their own words.
+Without them in the parts, 17 searches showed another part: 11 now had the answer or more of it, 4 showed the start of a
+table instead of its end, and 2 were no better. An agent judged that by reading them.
 
 ## What was tried and dropped
 
