@@ -19,7 +19,7 @@ Commands:
       --workers <n>   How many threads share the work, each with about 200 MB of memory
   list              List the documents with their status and summary
       --path <start>  Only documents whose path starts with this
-  check             Check the document headers and the rule files
+  check             Check the document headers, the rule files and the links between documents
   doctor            Suggest what would help agents find things in this project
       --all           Every suggestion, not only the most useful ones
   plan new <title>  Create the next numbered plan

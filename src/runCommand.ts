@@ -3,6 +3,7 @@
 
 import { parseArgs } from 'node:util'
 import { findProjectProblems } from './checks/checkProject.js'
+import { findLinkWarnings } from './checks/documentLinks.js'
 import { findQuestionWarnings } from './checks/sectionQuestions.js'
 import { toDoctorReport } from './doctor/doctorReport.js'
 import { HELP_TEXT } from './helpText.js'
@@ -54,6 +55,9 @@ type CommandInput = CommandSurroundings & {
 }
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+const LINK_WARNING_TEXT =
+  'These links lead nowhere. A document or a heading may have moved, or have another name now.'
 
 const QUESTION_WARNING_TEXT = `These questions find another section first. When that one answers it too, keep the answer in one place. When it
 doesn't, use the question's words in the heading of its own section. Taking the question out doesn't help.`
@@ -210,7 +214,11 @@ function toListText(items: readonly string[]): string {
   return items.map((item) => `- ${item}`).join('\n')
 }
 
-/** Only the problems fail it. A question that finds another section is a warning. */
+function toWarningsText(explanation: string, warnings: readonly string[]): string {
+  return warnings.length === 0 ? '' : `\n${explanation}\n${toListText(warnings)}\n`
+}
+
+/** Only the problems fail it. A broken link, or a question that finds another section, is a warning. */
 function runCheck({ commandArguments, folder }: CommandInput): string {
   parseArgs({ args: [...commandArguments], options: {} })
 
@@ -221,12 +229,11 @@ function runCheck({ commandArguments, folder }: CommandInput): string {
     throw new Error(`Rule files and docs need attention:\n${toListText(problems)}`)
   }
 
-  const warnings = findQuestionWarnings(project)
-
-  const warningsText =
-    warnings.length > 0 ? `\n${QUESTION_WARNING_TEXT}\n${toListText(warnings)}\n` : ''
-
-  return `Rule files and docs are in order.\n${warningsText}`
+  return [
+    'Rule files and docs are in order.\n',
+    toWarningsText(LINK_WARNING_TEXT, findLinkWarnings(project)),
+    toWarningsText(QUESTION_WARNING_TEXT, findQuestionWarnings(project)),
+  ].join('')
 }
 
 function runDoctor({ commandArguments, folder }: CommandInput): string {
