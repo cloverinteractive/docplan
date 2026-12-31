@@ -230,6 +230,21 @@ describe('docplan search in a long section', () => {
     )
   })
 
+  it('gives the part with the answer, not the question that ends the section', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/post.md': LONG_DOCUMENT.replace(
+        '# Post office\n',
+        '# Post office\n\nA zebra stamp costs 4 euros.\n',
+      ).replace('A zebra stamp costs more.', 'How much does a zebra stamp cost?'),
+    })
+
+    const { output } = runCommand(['search', 'how much does a zebra stamp cost'], root)
+
+    assert.match(output, /^docs\/post\.md:1-\d+ {2}Post office {2}\(part of 1-\d+\)\n/)
+    assert.match(output, /costs 4 euros/)
+  })
+
   it('measures whether that part has the answer', (test) => {
     const question = { question: 'zebra', path: 'docs/post.md', heading: 'Post office' }
 

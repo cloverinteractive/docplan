@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
+import { withoutClosingQuestions } from '../shared/closingQuestions.js'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
 import type { Project } from '../shared/project.js'
 import { replaceFile } from '../shared/replaceFile.js'
@@ -18,7 +19,7 @@ const INDEX_FILE = 'index.db'
 const MILLISECONDS_PER_SECOND = 1000
 
 // Raise it when the tables or the way sections are split change: older indexes are rebuilt.
-const INDEX_VERSION = 4
+const INDEX_VERSION = 5
 
 // The header fields stored per document, in column order. `path` comes first.
 const DOCUMENT_FIELDS = ['title', 'summary', 'status', 'suggested_model'] as const
@@ -82,9 +83,12 @@ function toSectionInsert(section: Section, keywords: string): SqlStatement {
   ])
 }
 
-/** The parts of a long section. None for the others: the section itself is what a search shows. */
+/**
+ * The parts of a long section. None for the others: the section itself is what a search shows. A question at
+ * its end finds the section, but would also bring up its last part instead of the one that answers.
+ */
 function toPartInserts(section: Section): readonly SqlStatement[] {
-  const parts = toSectionParts(section)
+  const parts = toSectionParts({ ...section, body: withoutClosingQuestions(section.body) })
 
   return parts.length === 1
     ? []
