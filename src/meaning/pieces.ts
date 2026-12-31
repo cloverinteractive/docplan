@@ -1,8 +1,7 @@
 // The texts that get a vector: each section, in pieces that the model can read whole.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { toSectionParts } from '../shared/sectionParts.js'
 import { readHeader, splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
@@ -46,7 +45,7 @@ function toPieces(section: Section, title: string): readonly Piece[] {
 /** The pieces of all the documents. Two can have the same text. */
 export function readPieces(project: Project): readonly Piece[] {
   return findSources(project).flatMap((path) => {
-    const text = readFileSync(join(project.root, path), 'utf8')
+    const text = readTextFile(project.root, path)
     const title = readHeader(text).title ?? ''
 
     return splitMarkdown(text, path).flatMap((section) => toPieces(section, title))

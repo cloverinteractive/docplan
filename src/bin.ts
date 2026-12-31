@@ -35,6 +35,14 @@ const { exitCode, output, errorOutput } = runCommand(
   },
 )
 
+// Whoever reads the output can stop halfway, such as "docplan list | head". Nothing is wrong then.
+// Windows can call it EOF.
+process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code !== 'EPIPE' && error.code !== 'EOF') {
+    throw error
+  }
+})
+
 process.stdout.write(output)
 process.stderr.write(errorOutput)
 process.exitCode = exitCode

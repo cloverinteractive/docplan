@@ -1,6 +1,6 @@
 // What would help in how the project is set up: its hooks, its instructions for agents and its settings.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { findProjectProblems } from '../checks/checkProject.js'
 import { addHooks, CLAUDE_SETTINGS_FILE } from '../setup/claudeSettings.js'
@@ -12,6 +12,7 @@ import {
 } from '../shared/commandPrefix.js'
 import type { Project } from '../shared/project.js'
 import { SETTINGS_FILE, toCleanPath } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import {
   findMarkdownIn,
   findSources,
@@ -29,9 +30,7 @@ const SEARCH_PATTERN = /\bdocplan\b["'`]?\s+search\b/
 const PATH_PATTERN = /[\p{L}\p{N}_@./-]+/gu
 
 function readText(root: string, path: string): string {
-  const fullPath = join(root, path)
-
-  return existsSync(fullPath) ? readFileSync(fullPath, 'utf8') : ''
+  return existsSync(join(root, path)) ? readTextFile(root, path) : ''
 }
 
 /** What `init` would do, for the person to look at first: it can add more than what is missing. */

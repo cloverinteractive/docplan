@@ -5,6 +5,8 @@ import { splitCodeName } from './codeNames.js'
 // A task id, such as ABC-12, stays whole: "ABC" alone would find every other task.
 const WORD_PATTERN = /\p{L}[\p{L}\p{N}]*-\p{N}+(?![\p{L}\p{N}_])|[\p{L}\p{N}_]+/gu
 
+const PLAIN_WORD_PATTERN = /[\p{L}\p{N}_]+/gu
+
 // Words too common to say anything about which section is meant. Without "get" and "not": they mean
 // something in "GET /orders" and "not found".
 const STOP_WORDS: ReadonlySet<string> = new Set(
@@ -35,6 +37,22 @@ export function findSynonyms(word: string, synonymGroups: SynonymGroups): readon
   return matchingGroups.flat().filter((groupWord) => !lookupForms.includes(groupWord))
 }
 
+/** In lower case, with one space around each word: " how do i sign in ". So a phrase can be looked for in it. */
+function toSpacedWords(text: string): string {
+  return ` ${(text.toLowerCase().match(PLAIN_WORD_PATTERN) ?? []).join(' ')} `
+}
+
+/** The synonyms of the groups with several words that a question has, such as "sign in" or "sign-in". */
+function findPhraseSynonyms(question: string, synonymGroups: SynonymGroups): readonly string[] {
+  const questionWords = toSpacedWords(question)
+  const isInQuestion = (words: string) => questionWords.includes(toSpacedWords(words))
+  const isPhrase = (words: string) => toSpacedWords(words).trim().includes(' ')
+
+  return synonymGroups
+    .filter((group) => group.some((words) => isPhrase(words) && isInQuestion(words)))
+    .flatMap((group) => group.filter((words) => !isInQuestion(words)))
+}
+
 /** The words of a question that say something about what is meant, as typed. Each one once. */
 export function findMeaningfulWords(question: string): readonly string[] {
   const words = question.match(WORD_PATTERN) ?? []
@@ -50,7 +68,7 @@ function toSearchWords(question: string, synonymGroups: SynonymGroups): readonly
     ...findSynonyms(word.toLowerCase(), synonymGroups),
   ])
 
-  return [...new Set(expandedWords)]
+  return [...new Set([...expandedWords, ...findPhraseSynonyms(question, synonymGroups)])]
 }
 
 /**

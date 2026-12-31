@@ -1,14 +1,15 @@
 // Builds the section index (.docplan/index.db) from the project's markdown. The index is derived: the
 // markdown is the source of truth.
 
-import { existsSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { existsSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { withoutClosingQuestions } from '../shared/closingQuestions.js'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { replaceFile } from '../shared/replaceFile.js'
-import { readHeader, splitMarkdown } from '../shared/sections.js'
 import { toSectionParts } from '../shared/sectionParts.js'
+import { readHeader, splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 import { findSources } from '../shared/sources.js'
 import { readRows, writeRows } from '../shared/sqlite.js'
@@ -16,12 +17,11 @@ import type { SqlStatement, SqlValue } from '../shared/sqlite.js'
 import { findCodeNameWords } from './codeNames.js'
 
 const INDEX_FILE = 'index.db'
-const MILLISECONDS_PER_SECOND = 1000
 
 // Raise it when the tables or the way sections are split change: older indexes are rebuilt.
-const INDEX_VERSION = 5
+const INDEX_VERSION = 6
 
-// The header fields stored per document, in column order. `path` comes first.
+// The header fields stored per document, in column order. `path` and `stamp` come first.
 const DOCUMENT_FIELDS = ['title', 'summary', 'status', 'suggested_model'] as const
 
 const SCHEMA_SQL = `
@@ -48,21 +48,28 @@ CREATE VIRTUAL TABLE section_parts USING fts5(
 );
 CREATE TABLE documents (
   path TEXT PRIMARY KEY,
+  stamp TEXT NOT NULL,
   ${DOCUMENT_FIELDS.map((field) => `${field} TEXT NOT NULL`).join(',\n  ')}
 );
 `
 
-export type IndexSummary = {
-  readonly documentCount: number
-  readonly sectionCount: number
-}
-
 type SourceDocument = {
   readonly path: string
+  readonly stamp: string
   readonly text: string
 }
 
-export function toIndexPath(root: string): string {
+/**
+ * What tells that a file changed: another date or size. Not whether it is newer than the index, since an older
+ * file can take the place of another, and a date can be in the future.
+ */
+function readStamp(root: string, path: string): string {
+  const { mtimeMs, size } = statSync(join(root, path))
+
+  return `${mtimeMs} ${size}`
+}
+
+function toIndexPath(root: string): string {
   return join(root, LOCAL_FOLDER, INDEX_FILE)
 }
 
@@ -104,11 +111,11 @@ function toPartInserts(section: Section): readonly SqlStatement[] {
       )
 }
 
-function toDocumentInserts({ path, text }: SourceDocument): readonly SqlStatement[] {
+function toDocumentInserts({ path, stamp, text }: SourceDocument): readonly SqlStatement[] {
   const header = readHeader(text)
 
   return [
-    toInsert('documents', [path, ...DOCUMENT_FIELDS.map((field) => header[field] ?? '')]),
+    toInsert('documents', [path, stamp, ...DOCUMENT_FIELDS.map((field) => header[field] ?? '')]),
     ...splitMarkdown(text, path).flatMap((section) => [
       toSectionInsert(section, header.keywords ?? ''),
       ...toPartInserts(section),
@@ -116,38 +123,38 @@ function toDocumentInserts({ path, text }: SourceDocument): readonly SqlStatemen
   ]
 }
 
+/** One document at a time, so the memory it takes depends on the largest one and not on all of them. */
+function* readAllInserts(project: Project): Generator<SqlStatement> {
+  for (const path of findSources(project)) {
+    // Before the text, so a document that is saved during the build counts as changed.
+    const stamp = readStamp(project.root, path)
+
+    yield* toDocumentInserts({ path, stamp, text: readTextFile(project.root, path) })
+  }
+}
+
 /**
  * Splits every source and writes the index. It writes a temporary file and renames it, so a search never
  * reads a half-built index. The file is named after the process, so two searches that rebuild at once
  * never write to the same one.
  */
-export function buildIndex(project: Project): void {
+function buildIndex(project: Project): void {
   const indexPath = toIndexPath(project.root)
   const temporaryPath = `${indexPath}.${process.pid}.building`
-  const startTime = Date.now() / MILLISECONDS_PER_SECOND
-
-  const documents = findSources(project).map((path) => ({
-    path,
-    text: readFileSync(join(project.root, path), 'utf8'),
-  }))
-
-  const inserts = documents.flatMap((document) => toDocumentInserts(document))
 
   createLocalFolder(project.root)
   rmSync(temporaryPath, { force: true })
 
   try {
-    writeRows(temporaryPath, SCHEMA_SQL, inserts)
-    // Dated from before the sources were read, so one that is saved during the build counts as newer.
-    utimesSync(temporaryPath, startTime, startTime)
+    writeRows(temporaryPath, SCHEMA_SQL, readAllInserts(project))
     replaceFile(temporaryPath, indexPath)
   } finally {
     rmSync(temporaryPath, { force: true })
   }
 }
 
-/** The documents in the index. Undefined when it's from another version or can't be read. */
-function readIndexedPaths(indexPath: string): readonly string[] | undefined {
+/** The stamp of each document in the index, by its path. Undefined when it's from another version or can't be read. */
+function readIndexedStamps(indexPath: string): ReadonlyMap<string, string> | undefined {
   try {
     // The version first: an index from another one may have no documents table.
     const [versionRow] = readRows(indexPath, 'PRAGMA user_version;') as readonly {
@@ -158,37 +165,29 @@ function readIndexedPaths(indexPath: string): readonly string[] | undefined {
       return undefined
     }
 
-    const pathRows = readRows(indexPath, 'SELECT path FROM documents;') as readonly {
+    const rows = readRows(indexPath, 'SELECT path, stamp FROM documents;') as readonly {
       readonly path: string
+      readonly stamp: string
     }[]
 
-    return pathRows.map(({ path }) => path).toSorted()
+    return new Map(rows.map(({ path, stamp }) => [path, stamp]))
   } catch {
     // Such as a damaged file. Building the index again fixes it, or fails with the real reason.
     return undefined
   }
 }
 
-/** Whether the index is missing, damaged, from another version, or older than its documents. */
-export function isIndexStale(project: Project): boolean {
+/** Whether the index is missing, damaged, from another version, or has other documents than the project. */
+function isIndexStale(project: Project): boolean {
   const indexPath = toIndexPath(project.root)
-
-  if (!existsSync(indexPath)) {
-    return true
-  }
-
+  // SQLite would create the file.
+  const indexedStamps = existsSync(indexPath) ? readIndexedStamps(indexPath) : undefined
   const sources = findSources(project)
-  const indexTime = statSync(indexPath).mtimeMs
 
-  const hasNewerSource = sources.some(
-    (path) => statSync(join(project.root, path)).mtimeMs >= indexTime,
+  return (
+    indexedStamps?.size !== sources.length ||
+    sources.some((path) => indexedStamps.get(path) !== readStamp(project.root, path))
   )
-
-  if (hasNewerSource) {
-    return true
-  }
-
-  return readIndexedPaths(indexPath)?.join('\n') !== sources.join('\n')
 }
 
 /**

@@ -39,7 +39,10 @@ ${END_MARK}`
 }
 
 /** Adds the section at the end of a file's text, or replaces the one that is there. */
-export function addInstructions(text: string, instructions: string): string {
+export function addInstructions(text: string, instructionsText: string): string {
+  // Git on Windows can write every line end as two characters. Without this, the section would always look changed.
+  const lineEnd = text.includes('\r\n') ? '\r\n' : '\n'
+  const instructions = instructionsText.replaceAll('\n', lineEnd)
   const startIndex = text.indexOf(START_MARK)
   const endIndex = text.indexOf(END_MARK, startIndex)
 
@@ -49,5 +52,7 @@ export function addInstructions(text: string, instructions: string): string {
 
   const textBefore = text.trimEnd()
 
-  return textBefore === '' ? `${instructions}\n` : `${textBefore}\n\n${instructions}\n`
+  return textBefore === ''
+    ? `${instructions}${lineEnd}`
+    : `${textBefore}${lineEnd}${lineEnd}${instructions}${lineEnd}`
 }

@@ -6,6 +6,7 @@ import { describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
 import { createProject } from '../../shared/__tests__/temporaryProject.js'
 import { readMergeState } from '../archivePlans.js'
+import { toList } from '../plans.js'
 
 const PLAN = {
   name: '01-forms',
@@ -42,6 +43,15 @@ function commit(root: string, message: string): void {
 function toPlanText(...fields: readonly string[]): string {
   return ['---', ...fields, '---', '# Plan', 'Text.'].join('\n')
 }
+
+describe('toList', () => {
+  it('reads a list with commas, and one written as in YAML', () => {
+    assert.deepEqual(toList('02, 03'), ['02', '03'])
+    assert.deepEqual(toList(`[02, '03', "04"]`), ['02', '03', '04'])
+    assert.deepEqual(toList('[]'), [])
+    assert.deepEqual(toList(undefined), [])
+  })
+})
 
 describe('readMergeState', () => {
   it('finds a pull request by its number, whatever the status, and not by a longer number', () => {

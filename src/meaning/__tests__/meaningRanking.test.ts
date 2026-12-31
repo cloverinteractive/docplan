@@ -131,7 +131,7 @@ describe('docplan search, by meaning', () => {
     const { paths, output, notes, started } = run(root, ['search', 'offer'])
 
     assert.deepEqual(paths, ['docs/a-prices.md'])
-    assert.match(notes, /Searched only by words\. 3 texts aren't ready: run "docplan index"/)
+    assert.match(notes, /^Searched only by words\. .*aren't ready.*: 3\. Run "docplan index"\.\n$/)
     assert.doesNotMatch(output, /only by words/)
     assert.deepEqual(started, [])
   })
@@ -171,7 +171,7 @@ describe('docplan benchmark, by meaning', () => {
 
     const { output } = run(root, ['benchmark'])
 
-    assert.match(outputBefore, /^Searched only by words\. 3 texts aren't ready/)
+    assert.match(outputBefore, /^Searched only by words\. .*aren't ready.*: 3\./)
     assert.match(outputBefore, /Found first: 0\/1/)
     assert.match(output, /^Searched by words and by meaning\.\n/)
     assert.match(output, /Found first: 1\/1/)

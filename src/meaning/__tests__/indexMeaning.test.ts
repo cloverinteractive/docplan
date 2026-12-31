@@ -5,8 +5,10 @@ import { describe, it } from 'node:test'
 import { runCommand } from '../../runCommand.js'
 import { createProject, writeProjectFile } from '../../shared/__tests__/temporaryProject.js'
 import { ADD_ON_PACKAGE } from '../addOn.js'
+import { toDefaultWorkers } from '../indexMeaning.js'
 import { readVectorKeys } from '../vectorStore.js'
 
+const MEGABYTE = 1024 * 1024
 const ADD_ON_FOLDER = `node_modules/${ADD_ON_PACKAGE}`
 
 // Stands in for the model: it writes down how many texts it gets, and fails on one with "broken".
@@ -118,5 +120,37 @@ describe('docplan index', () => {
     const root = createProject(test, PROJECT_FILES)
 
     assert.match(runCommand(['index', '--workers', 'all'], root).errorOutput, /--workers must be/)
+  })
+
+  // Windows has no signals.
+  it(
+    'says that memory may be the reason when the program is stopped',
+    { skip: process.platform === 'win32' },
+    (test) => {
+      const root = createProject(test, {
+        ...PROJECT_FILES,
+        [`${ADD_ON_FOLDER}/embed.cjs`]: "process.kill(process.pid, 'SIGKILL')",
+      })
+
+      assert.match(
+        runCommand(['index'], root).errorOutput,
+        /was stopped \(SIGKILL\), often for lack of memory/,
+      )
+    },
+  )
+})
+
+describe('toDefaultWorkers', () => {
+  it('leaves a core free, and never uses more than three threads', () => {
+    assert.equal(toDefaultWorkers(16, 0), 3)
+    assert.equal(toDefaultWorkers(3, 0), 2)
+    assert.equal(toDefaultWorkers(1, 0), 1)
+  })
+
+  it('uses fewer threads in a container with little memory', () => {
+    assert.equal(toDefaultWorkers(16, 1024 * MEGABYTE), 2)
+    assert.equal(toDefaultWorkers(16, 256 * MEGABYTE), 1)
+    // What some systems say when there is no limit.
+    assert.equal(toDefaultWorkers(16, 2 ** 63), 3)
   })
 })

@@ -17,6 +17,30 @@ The model and its engine are in another project, [docplan-meaning](https://githu
 its own releases. How both rankings are mixed is here, in `src/search/searchSections.ts`. When a change to one needs a
 change to the other, raise the protocol number in both, and release the add-on first.
 
+## Finding your way in the code
+
+`src/bin.ts` is the program, and `src/runCommand.ts` has a function for each command. The rest is by subject:
+
+| Where          | What                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `src/search`   | The index, the search by words, how both rankings are mixed, and `benchmark`              |
+| `src/meaning`  | The search by meaning: what gets a vector, where vectors are kept, and calling the add-on |
+| `src/plans`    | Everything about plans                                                                    |
+| `src/checks`   | `check`                                                                                   |
+| `src/doctor`   | `doctor`                                                                                  |
+| `src/setup`    | `init`                                                                                    |
+| `src/usage`    | What is written down about searches and reads, and `usage`                                |
+| `src/hooks.ts` | What Claude Code's hooks call                                                             |
+| `src/shared`   | Reading the project, its markdown and SQLite                                              |
+
+An error only says what to do about it, and a hook hides its errors, so that it never gets in an agent's way. Set
+`DOCPLAN_DEBUG` to see both, with where they happened:
+
+```sh
+npm run build
+echo '{"tool_input":{"file_path":"/path/to/a/document.md"}}' | DOCPLAN_DEBUG=1 node dist/bin.js hook document-saved
+```
+
 ## Trying an idea
 
 An idea about how agents find things is a guess until it is measured, also when a paper or another tool says that it

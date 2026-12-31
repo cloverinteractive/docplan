@@ -73,16 +73,27 @@ export function findAddOn(root: string): AddOn | undefined {
 
 /** The vector of each text, in the same order. */
 export function embedTexts(addOn: AddOn, request: EmbedRequest): readonly Uint8Array[] {
-  const { status, stdout, stderr, error } = spawnSync(process.execPath, [addOn.programPath], {
-    input: JSON.stringify(request),
-    encoding: 'utf8',
-    maxBuffer: MAX_OUTPUT_BYTES,
-    windowsHide: true,
-  })
+  const { status, signal, stdout, stderr, error } = spawnSync(
+    process.execPath,
+    [addOn.programPath],
+    {
+      input: JSON.stringify(request),
+      encoding: 'utf8',
+      maxBuffer: MAX_OUTPUT_BYTES,
+      windowsHide: true,
+    },
+  )
 
   // It didn't start, so there is no output to read.
   if (error !== undefined) {
     throw new Error(`${ADD_ON_PACKAGE} failed: ${error.message}`, { cause: error })
+  }
+
+  // A container that runs out of memory stops it this way, and the program can't say anything.
+  if (signal !== null) {
+    throw new Error(
+      `${ADD_ON_PACKAGE} was stopped (${signal}), often for lack of memory. It needs about 200 MB for each thread.`,
+    )
   }
 
   const vectors = stdout

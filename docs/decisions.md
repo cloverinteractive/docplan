@@ -56,6 +56,14 @@ There is nothing else to install. An npm driver would add a dependency with a na
 which 0.2.0 used, had to be on the computer. That is why the minimum is Node 22.16: 22.13, 22.14 and 22.15 have no
 full-text search. Only `src/shared/sqlite.ts` uses it, so a change in Node's functions stays there.
 
+## Why files are read synchronously
+
+Each command is a program of its own that does one thing and ends, so nothing else waits while it reads. Reading
+asynchronously would take the same memory: the whole text is there either way. What matters is how many documents are in
+memory at once, so the index is built one document at a time. For 20 MB of markdown in 1,000 files, that went from 141 MB
+to 73 MB. One document is still read whole, and a single file of 20 MB takes about 220 MB. Such a file is some five
+million tokens, which no agent could read.
+
 ## Why a long section is ranked whole and then narrowed
 
 A part has fewer of the question's words than its section. Splitting long sections into chunks before ranking them took

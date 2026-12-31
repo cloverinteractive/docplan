@@ -1,7 +1,8 @@
 // The project docplan works on: its root folder and its settings.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { readTextFile } from './readTextFile.js'
 
 export const SETTINGS_FILE = 'docplan.config.json'
 
@@ -229,7 +230,7 @@ export function findProjectRoot(startFolder: string): string | undefined {
 
 /** Reads a JSON file, and names the file when its JSON is broken. */
 export function readJsonFile(root: string, path: string): unknown {
-  const text = readFileSync(join(root, path), 'utf8')
+  const text = readTextFile(root, path)
 
   try {
     return JSON.parse(text)

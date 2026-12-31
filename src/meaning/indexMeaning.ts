@@ -14,6 +14,9 @@ import {
 // almost twice the memory.
 const MAX_DEFAULT_WORKERS = 3
 
+// Each thread has its own copy of the model.
+const WORKER_BYTES = 200 * 1024 * 1024
+
 // What is lost when it stops halfway, for each thread: about 20 seconds of work.
 const TEXTS_PER_WORKER = 32
 
@@ -28,9 +31,20 @@ export type MeaningOptions = {
   readonly writeProgress: (text: string) => void
 }
 
-/** One core stays free for the person who is waiting. */
-export function toDefaultWorkers(): number {
-  return Math.max(1, Math.min(MAX_DEFAULT_WORKERS, availableParallelism() - 1))
+/**
+ * How many threads to use when nobody says. One core stays free for the person who is waiting, and in a container
+ * with a memory limit, half of the memory stays free for what else runs there.
+ *
+ * @param memoryLimit in bytes. 0 without a limit, or a number larger than any computer has
+ */
+export function toDefaultWorkers(
+  coreCount = availableParallelism(),
+  memoryLimit = process.constrainedMemory(),
+): number {
+  const workersInMemory =
+    memoryLimit === 0 ? MAX_DEFAULT_WORKERS : Math.floor(memoryLimit / 2 / WORKER_BYTES)
+
+  return Math.max(1, Math.min(MAX_DEFAULT_WORKERS, coreCount - 1, workersInMemory))
 }
 
 function toProgressText(doneCount: number, totalCount: number, startTime: number): string {

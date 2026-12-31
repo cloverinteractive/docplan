@@ -1,8 +1,9 @@
 // Writes a new plan from the template, with the parts of its header that can be known.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { MARKDOWN_EXTENSION, PLAN_TEMPLATE_FILE } from '../shared/sources.js'
 import { readDonePlanNames, readOpenPlans, readPlanNumber } from './plans.js'
 
@@ -88,9 +89,9 @@ export function toSlug(title: string): string {
 }
 
 function readTemplate({ root, settings }: Project): string {
-  const templatePath = join(root, settings.plansFolder, PLAN_TEMPLATE_FILE)
+  const templatePath = `${settings.plansFolder}/${PLAN_TEMPLATE_FILE}`
 
-  return existsSync(templatePath) ? readFileSync(templatePath, 'utf8') : DEFAULT_TEMPLATE
+  return existsSync(join(root, templatePath)) ? readTextFile(root, templatePath) : DEFAULT_TEMPLATE
 }
 
 /** One above the highest number in use, archived plans included, so a number is never used twice. */

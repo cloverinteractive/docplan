@@ -1,7 +1,7 @@
 // Sets up docplan in a project: its settings, Claude Code's hooks and the instructions for agents.
 // Everything is worked out before anything is written, so an error leaves the project as it was.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   isInstalled,
@@ -12,6 +12,7 @@ import {
 import { toDateText } from '../shared/dateText.js'
 import { DEFAULT_SETTINGS, findProjectRoot, openProject, SETTINGS_FILE } from '../shared/project.js'
 import type { Settings } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { findBodyStart } from '../shared/sections.js'
 import { MARKDOWN_EXTENSION } from '../shared/sources.js'
 import { addHooks, CLAUDE_SETTINGS_FILE } from './claudeSettings.js'
@@ -43,9 +44,7 @@ function toEmptyRules(instructions: string): string {
 }
 
 function readText(root: string, path: string): string | undefined {
-  const fullPath = join(root, path)
-
-  return existsSync(fullPath) ? readFileSync(fullPath, 'utf8') : undefined
+  return existsSync(join(root, path)) ? readTextFile(root, path) : undefined
 }
 
 /** The documents at the root. The files of rules are left out: every session loads them anyway. */

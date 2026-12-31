@@ -3,7 +3,8 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { HELP_TEXT, runCommand } from '../runCommand.js'
+import { HELP_TEXT } from '../helpText.js'
+import { runCommand } from '../runCommand.js'
 import { createProject, writeProjectFile } from '../shared/__tests__/temporaryProject.js'
 import { writeRows } from '../shared/sqlite.js'
 
@@ -46,6 +47,51 @@ describe('runCommand', () => {
     assert.equal(wrongOption.exitCode, 1)
     assert.match(wrongOption.errorOutput, /--colour/)
     assert.doesNotMatch(wrongOption.errorOutput, /\n\s+at /)
+  })
+
+  it('says where an error happened when DOCPLAN_DEBUG is set', (test) => {
+    process.env.DOCPLAN_DEBUG = '1'
+
+    test.after(() => {
+      delete process.env.DOCPLAN_DEBUG
+    })
+
+    const wrongCommand = runCommand(['serch'], tmpdir())
+    const failedHook = runCommand(['hook', 'document-saved'], tmpdir(), () => 'not JSON')
+
+    assert.match(wrongCommand.errorOutput, /Unknown command: serch[^]*\n\s+at /)
+    assert.equal(failedHook.exitCode, 1)
+    assert.match(failedHook.errorOutput, /JSON[^]*\n\s+at /)
+  })
+})
+
+describe('--path', () => {
+  it('means the whole project when it is a dot', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const everything = runCommand(['list'], root).output
+
+    assert.equal(runCommand(['list', '--path', '.'], root).output, everything)
+    assert.equal(runCommand(['list', '--path', './'], root).output, everything)
+
+    assert.match(
+      runCommand(['search', 'questionnaire', '--path', '.'], root).output,
+      /^docs\/forms/,
+    )
+  })
+
+  it('says so when no document starts with it, instead of asking for other words', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const expectedText = /^No document's path starts with "dcos"\./
+
+    assert.match(runCommand(['list', '--path', 'dcos'], root).output, expectedText)
+    assert.match(runCommand(['search', 'form', '--path', 'dcos'], root).output, expectedText)
+  })
+
+  it('says where documents are expected when there are none', (test) => {
+    const root = createProject(test, { 'docplan.config.json': '{}' })
+
+    assert.match(runCommand(['list'], root).output, /^There are no documents yet\./)
+    assert.match(runCommand(['search', 'form'], root).output, /^There are no documents yet\./)
   })
 })
 

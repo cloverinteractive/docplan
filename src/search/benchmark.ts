@@ -7,7 +7,7 @@
 // - without search: the expected file read whole. This assumes the agent opens the right file first, so
 //   the baseline is never inflated.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { openMeaningRanking } from '../meaning/meaningRanking.js'
 import type { MeaningRanking, StartCommand } from '../meaning/meaningRanking.js'
@@ -15,6 +15,7 @@ import { toDateText } from '../shared/dateText.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import { readJsonFile } from '../shared/project.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 import { keepBenchmark, readKeptBenchmark, toChangeLines } from './benchmarkChanges.js'
@@ -87,7 +88,7 @@ function readQuestions({ root, settings }: Project): readonly Question[] {
 
 /** The sections of the document that can have the answer. */
 function findExpectedSections(root: string, { path, heading }: Question): readonly Section[] {
-  return splitMarkdown(readFileSync(join(root, path), 'utf8'), path).filter(({ trail }) =>
+  return splitMarkdown(readTextFile(root, path), path).filter(({ trail }) =>
     trail.includes(heading),
   )
 }
@@ -191,7 +192,7 @@ function measureQuestion(
 
   // An agent only sees these. The rest say why a question misses.
   const hits = allHits.slice(0, DEFAULT_LIMIT)
-  const wholeFile = readFileSync(join(project.root, path), 'utf8')
+  const wholeFile = readTextFile(project.root, path)
   const searchOutput = toBestText(hits)
 
   // The search has already printed the best one.

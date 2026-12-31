@@ -4,7 +4,7 @@
 // docplan can't tell what is still true: that takes reading the plan and the code. It finds the plans, and
 // gives an agent the steps.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { findSections } from '../search/findSections.js'
 import { toMatchQuery } from '../search/matchQuery.js'
@@ -13,6 +13,7 @@ import { toDateText } from '../shared/dateText.js'
 import { isPlanDocument, PR_SUFFIX } from '../shared/documentHeader.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { findBodyStart, readHeader } from '../shared/sections.js'
 import { isPlanFile, isRuleFile, MARKDOWN_EXTENSION, toDoneFolder } from '../shared/sources.js'
 import { toPlacesText } from './documentPlaces.js'
@@ -68,7 +69,7 @@ export function findPlansWithoutDocuments(project: Project): readonly FinishedPl
   return [...readPlanPaths(project, doneFolder), ...readPlanPaths(project, plansFolder)]
     .filter((path) => isPlanDocument(plansFolder, path))
     .map((path) => {
-      const text = readFileSync(join(root, path), 'utf8')
+      const text = readTextFile(root, path)
 
       return { path, text, header: readHeader(text) }
     })

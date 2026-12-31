@@ -4,6 +4,8 @@ import { statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { hasCodeName } from '../search/codeNames.js'
 import type { SectionHit } from '../search/findSections.js'
+import { toCommandPrefix } from '../shared/commandPrefix.js'
+import { toErrorText } from '../shared/errorText.js'
 import { LOCAL_FOLDER } from '../shared/localFolder.js'
 import type { Project } from '../shared/project.js'
 import { isPlanFile } from '../shared/sources.js'
@@ -146,7 +148,9 @@ function readRanking(
   const missingCount = pieces.length - readyPieces.length
 
   if (readyPieces.length === 0 || missingCount > MAX_BACKGROUND_TEXTS) {
-    return { problem: `${missingCount} texts aren't ready: run "docplan index"` }
+    return {
+      problem: `Texts that aren't ready for the search by meaning: ${missingCount}. Run "${toCommandPrefix(project.root)} index".`,
+    }
   }
 
   if (missingCount > 0 && claimUpdate(project.root)) {
@@ -184,11 +188,14 @@ export function openMeaningRanking(
   try {
     return readRanking(project, questions, startCommand)
   } catch (error) {
-    return { problem: error instanceof Error ? error.message : String(error) }
+    return { problem: toErrorText(error) }
   }
 }
 
-/** An open plan repeats the words of what it builds in every section, so only its closest one competes. */
+/**
+ * Only the closest section of all the open plans. What is planned sounds like what is built, and the documents
+ * come first. The others can still be found by their words.
+ */
 export function withoutRepeatedPlans(
   project: Project,
   hits: readonly SectionHit[],

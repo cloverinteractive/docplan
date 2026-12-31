@@ -1,13 +1,13 @@
 // Writes down each search and each document read, in .docplan/usage.db. It stays on this computer: git
 // never sees the folder, and nothing is sent anywhere. Apart from the index, which is built again often.
 
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { findCurrentPlan } from '../plans/currentPlan.js'
 import type { SectionHit } from '../search/findSections.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { writeRows } from '../shared/sqlite.js'
 import type { SqlValue } from '../shared/sqlite.js'
 
@@ -124,7 +124,7 @@ export function recordSearch(project: Project, use: SearchUse): void {
       path,
       startLine,
       endLine,
-      wholeTokens: estimateTokens(readFileSync(join(project.root, path), 'utf8')),
+      wholeTokens: estimateTokens(readTextFile(project.root, path)),
       ...(use.isBestPrinted && hitIndex === 0 ? { isPrinted: true } : {}),
     }))
 
@@ -149,7 +149,7 @@ export function recordDocumentRead(project: Project, use: DocumentUse): void {
     return
   }
 
-  const text = readFileSync(join(project.root, use.path), 'utf8')
+  const text = readTextFile(project.root, use.path)
   const lines = text.replace(/\n$/, '').split('\n')
   const startLine = Math.max(use.firstLine ?? 1, 1)
   const endLine = Math.min(startLine + (use.lineCount ?? lines.length) - 1, lines.length)

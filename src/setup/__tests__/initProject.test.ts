@@ -41,6 +41,15 @@ describe('docplan init', () => {
     assert.deepEqual(readAllFiles(root), filesBefore)
   })
 
+  it('keeps the line ends of Windows, and then has nothing left to change', (test) => {
+    const root = createProject(test, { 'AGENTS.md': '# Rules\r\n\r\nBe kind.\r\n' })
+
+    runCommand(['init', '--write'], root)
+
+    assert.doesNotMatch(readProjectFile(root, 'AGENTS.md'), /[^\r]\n/)
+    assert.match(runCommand(['init'], root).output, /^docplan is already set up/)
+  })
+
   it('sets up an empty project that then passes its own check', (test) => {
     const root = createProject(test, {})
     const { output } = runCommand(['init', '--write'], root)
