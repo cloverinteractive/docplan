@@ -91,6 +91,53 @@ describe('docplan benchmark, compared with the run before', () => {
     assert.match(benchmark(root), /no question is the same/)
   })
 
+  it('compares a question whose answer moved to another document', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+
+    benchmark(root)
+    writeProjectFile(root, 'docs/post.md', '# Post office\nWe sell stamps.\n')
+    writeProjectFile(root, 'docs/zoo.md', '# Zoo\nThe zebra is on every stamp that we sell.\n')
+    writeProjectFile(root, COMPETING_PATH, COMPETING_TEXT)
+
+    const movedQuestion = { question: 'zebra stamp', path: 'docs/zoo.md', heading: 'Zoo' }
+
+    writeProjectFile(
+      root,
+      'docplan.questions.json',
+      JSON.stringify([movedQuestion, ...QUESTIONS.slice(1)]),
+    )
+
+    const output = benchmark(root)
+
+    assert.match(output, /^Down: 1\n {2}#1 to #2: zebra stamp$/m)
+    assert.doesNotMatch(output, /New questions/)
+  })
+
+  it('does not guess which question moved when several have the same words', (test) => {
+    const root = createProject(test, PROJECT_FILES)
+    const [zebraQuestion, violinQuestion] = QUESTIONS
+    const sameWords = { ...violinQuestion, question: 'zebra stamp' }
+
+    writeProjectFile(
+      root,
+      'docplan.questions.json',
+      JSON.stringify([zebraQuestion, sameWords, violinQuestion]),
+    )
+
+    benchmark(root)
+    writeProjectFile(root, 'docs/zoo.md', '# Zoo\nThe zebra is on every stamp that we sell.\n')
+
+    const movedQuestion = { question: 'zebra stamp', path: 'docs/zoo.md', heading: 'Zoo' }
+
+    writeProjectFile(
+      root,
+      'docplan.questions.json',
+      JSON.stringify([movedQuestion, sameWords, violinQuestion]),
+    )
+
+    assert.match(benchmark(root), /^New questions, not compared: 1$/m)
+  })
+
   it('starts over when the kept run cannot be understood', (test) => {
     const root = createProject(test, PROJECT_FILES)
 

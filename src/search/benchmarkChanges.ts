@@ -82,14 +82,41 @@ function toKey({ question, path, heading }: QuestionResult): string {
   return JSON.stringify([question, path, heading])
 }
 
+/** The results by their question, without the questions that are there more than once. */
+function toUniqueQuestions(
+  results: readonly QuestionResult[],
+): ReadonlyMap<string, QuestionResult> {
+  const counts = new Map<string, number>()
+
+  for (const { question } of results) {
+    counts.set(question, (counts.get(question) ?? 0) + 1)
+  }
+
+  return new Map(
+    results
+      .filter(({ question }) => counts.get(question) === 1)
+      .map((result) => [result.question, result]),
+  )
+}
+
+/**
+ * The questions that are in both runs. When a document moves or a heading changes, its questions expect another
+ * place: then the words of the question are enough, if no other question has the same ones.
+ */
 function compareResults(
   before: readonly QuestionResult[],
   now: readonly QuestionResult[],
 ): readonly Comparison[] {
   const resultsBefore = new Map(before.map((result) => [toKey(result), result]))
+  const uniqueBefore = toUniqueQuestions(before)
+  const uniqueNow = toUniqueQuestions(now)
 
   return now.flatMap((result) => {
-    const resultBefore = resultsBefore.get(toKey(result))
+    const movedResult = uniqueNow.has(result.question)
+      ? uniqueBefore.get(result.question)
+      : undefined
+
+    const resultBefore = resultsBefore.get(toKey(result)) ?? movedResult
 
     return resultBefore === undefined ? [] : [{ before: resultBefore, now: result }]
   })

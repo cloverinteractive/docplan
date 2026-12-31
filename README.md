@@ -110,7 +110,7 @@ Most of the added tokens:
   +450: how forms are sent
 ```
 
-It says "worse" when fewer questions are found or come first, or when the tokens grow by more than 1%. While you reword a document, run `docplan benchmark --keep`: it compares with the same earlier run each time, instead of with your last try.
+It says "worse" when fewer questions are found or come first, or when the tokens grow by more than 1%. While you reword a document, run `docplan benchmark --keep`: it compares with the same earlier run each time, instead of with your last try. When you move a document, change the `path` of its questions and keep their words: they are still compared.
 
 When a question misses, it shows what came first instead. Read it before you blame the search: the question may expect the wrong section. It also shows why it missed:
 
