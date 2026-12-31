@@ -10,7 +10,7 @@ const NODE_HINT = 'Use Node 22.16 or later: the ones from nodejs.org have it.'
 // Two sessions can write at the same time: the second one waits.
 const WAIT_MILLISECONDS = 2000
 
-export type SqlValue = string | number
+export type SqlValue = string | number | Uint8Array
 
 export type SqlStatement = {
   readonly sql: string

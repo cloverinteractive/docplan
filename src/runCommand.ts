@@ -5,6 +5,7 @@ import { toDoctorReport } from './doctor/doctorReport.js'
 import { runHook } from './hooks.js'
 import { readPackageVersion } from './packageVersion.js'
 import { DEFAULT_PLAN_COUNT } from './plans/finishedPlans.js'
+import { indexMeaning, toDefaultWorkers } from './meaning/indexMeaning.js'
 import { runPlanCommand } from './plans/planCommands.js'
 import { runBenchmark } from './search/benchmark.js'
 import { DEFAULT_LIMIT, findDocuments, findSections } from './search/findSections.js'
@@ -33,6 +34,8 @@ export type CommandSurroundings = {
   readonly folder: string
   /** What was piped in. Read only by the hooks, since reading waits for it to end. */
   readonly readInput: () => string
+  /** Says how far a slow command is, while it runs. */
+  readonly writeProgress: (text: string) => void
 }
 
 type CommandInput = CommandSurroundings & {
@@ -53,6 +56,8 @@ Commands:
       --full          Print the best sections whole, as many as fit
       --brief         Print only where they are
       --rebuild       Build the index again first
+  index             Get the documents ready to search by meaning. Needs an add-on
+      --workers <n>   How many threads share the work, each with about 200 MB of memory
   list              List the documents with their status and summary
       --path <start>  Only documents whose path starts with this
   check             Check the document headers and the rule files
@@ -143,6 +148,19 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
   })
 
   return output
+}
+
+function runIndex({ commandArguments, folder, writeProgress }: CommandInput): string {
+  const { values } = parseArgs({
+    args: [...commandArguments],
+    options: { workers: { type: 'string', default: String(toDefaultWorkers()) } },
+  })
+
+  if (!WHOLE_NUMBER_PATTERN.test(values.workers)) {
+    throw new Error(`--workers must be a whole number above 0, not "${values.workers}".`)
+  }
+
+  return indexMeaning(openProject(folder), { workers: Number(values.workers), writeProgress })
 }
 
 function runList({ commandArguments, folder }: CommandInput): string {
@@ -260,6 +278,7 @@ function runInit({ commandArguments, folder }: CommandInput): string {
 const COMMANDS = new Map([
   ['init', runInit],
   ['search', runSearch],
+  ['index', runIndex],
   ['list', runList],
   ['check', runCheck],
   ['doctor', runDoctor],
@@ -295,14 +314,15 @@ function readOutput(allArguments: readonly string[], surroundings: CommandSurrou
   return command({ commandArguments, ...surroundings })
 }
 
-/** Runs one docplan command. Prints nothing: the caller writes the result. */
+/** Runs one docplan command. Prints nothing: the caller writes the result and the progress. */
 export function runCommand(
   allArguments: readonly string[],
   folder: string,
   readInput: () => string = () => '',
+  writeProgress: (text: string) => void = () => undefined,
 ): CommandResult {
   try {
-    const output = readOutput(allArguments, { folder, readInput })
+    const output = readOutput(allArguments, { folder, readInput, writeProgress })
 
     return { exitCode: 0, output, errorOutput: '' }
   } catch (error) {

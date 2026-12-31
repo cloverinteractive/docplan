@@ -13,6 +13,8 @@ const { exitCode, output, errorOutput } = runCommand(
   process.argv.slice(2),
   process.cwd(),
   readStandardInput,
+  // Not in the output, which an agent reads as the answer.
+  (text) => process.stderr.write(text),
 )
 
 process.stdout.write(output)
