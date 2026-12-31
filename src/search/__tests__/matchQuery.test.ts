@@ -28,6 +28,14 @@ describe('toMatchQuery', () => {
     )
   })
 
+  it('adds the synonyms of several words that are together in the question', () => {
+    const synonymGroups = [['login', 'sign in']]
+
+    assert.equal(toMatchQuery('How do I sign-in?', synonymGroups), '"sign" OR "login"')
+    assert.equal(toMatchQuery('a sign in the login', synonymGroups).includes('"login"'), true)
+    assert.equal(toMatchQuery('design in blue', synonymGroups), '"design" OR "blue"')
+  })
+
   it('looks for a camel case name as written, and as its words', () => {
     assert.equal(
       toMatchQuery('ContactDialog focus', []),

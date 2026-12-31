@@ -7,23 +7,24 @@
 // - without search: the expected file read whole. This assumes the agent opens the right file first, so
 //   the baseline is never inflated.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { openMeaningRanking } from '../meaning/meaningRanking.js'
+import type { MeaningRanking, StartCommand } from '../meaning/meaningRanking.js'
 import { toDateText } from '../shared/dateText.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import { readJsonFile } from '../shared/project.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 import { keepBenchmark, readKeptBenchmark, toChangeLines } from './benchmarkChanges.js'
 import type { QuestionResult } from './benchmarkChanges.js'
-import { DEFAULT_LIMIT, findSections } from './findSections.js'
+import { DEFAULT_LIMIT } from './findSections.js'
 import type { SectionHit } from './findSections.js'
-import { findMeaningfulWords, toMatchQuery } from './matchQuery.js'
+import { findMeaningfulWords } from './matchQuery.js'
 import { isBestPrinted, toBestText } from './resultText.js'
-
-// SQLite reads a negative limit as no limit.
-const NO_LIMIT = -1
+import { NO_LIMIT, searchSections } from './searchSections.js'
 
 const NO_MATCH_RANK = 0
 const RANK_WIDTH = 5
@@ -87,7 +88,7 @@ function readQuestions({ root, settings }: Project): readonly Question[] {
 
 /** The sections of the document that can have the answer. */
 function findExpectedSections(root: string, { path, heading }: Question): readonly Section[] {
-  return splitMarkdown(readFileSync(join(root, path), 'utf8'), path).filter(({ trail }) =>
+  return splitMarkdown(readTextFile(root, path), path).filter(({ trail }) =>
     trail.includes(heading),
   )
 }
@@ -148,13 +149,19 @@ function isShown(rank: number): boolean {
   return rank !== NO_MATCH_RANK && rank <= DEFAULT_LIMIT
 }
 
-function findAllSections(project: Project, words: string): readonly SectionHit[] {
-  const matchQuery = toMatchQuery(words, project.settings.synonyms)
-
-  return findSections(project, { matchQuery, limit: NO_LIMIT, pathPrefix: '' })
+function findAllSections(
+  project: Project,
+  question: string,
+  ranking?: MeaningRanking,
+): readonly SectionHit[] {
+  return searchSections(project, { question, limit: NO_LIMIT, pathPrefix: '', ranking })
 }
 
-function measureQuestion(project: Project, expected: Question): Measurement {
+function measureQuestion(
+  project: Project,
+  expected: Question,
+  ranking: MeaningRanking | undefined,
+): Measurement {
   const { question, path, heading, text } = expected
 
   const answerLine = text === undefined ? undefined : findAnswerLine(project.root, expected, text)
@@ -167,7 +174,7 @@ function measureQuestion(project: Project, expected: Question): Measurement {
     hit.trail.includes(heading) &&
     isAnswerWithin(hit.sectionStartLine, hit.sectionEndLine)
 
-  const allHits = findAllSections(project, question)
+  const allHits = findAllSections(project, question, ranking)
   const rank = allHits.findIndex((hit) => isExpected(hit)) + 1
   const expectedHit = allHits[rank - 1]
 
@@ -185,7 +192,7 @@ function measureQuestion(project: Project, expected: Question): Measurement {
 
   // An agent only sees these. The rest say why a question misses.
   const hits = allHits.slice(0, DEFAULT_LIMIT)
-  const wholeFile = readFileSync(join(project.root, path), 'utf8')
+  const wholeFile = readTextFile(project.root, path)
   const searchOutput = toBestText(hits)
 
   // The search has already printed the best one.
@@ -287,15 +294,37 @@ function compareWithKept(
   return keptBenchmark === undefined ? [] : ['', ...toChangeLines(keptBenchmark, results)]
 }
 
+/** Two computers give other results when only one has the add-on. Nothing without it. */
+function toSearchKindLines(
+  ranking: MeaningRanking | undefined,
+  problem: string | undefined,
+): readonly string[] {
+  if (ranking !== undefined) {
+    return ['Searched by words and by meaning.', '']
+  }
+
+  return problem === undefined ? [] : [`Searched only by words. ${problem}`, '']
+}
+
 /**
  * Runs every question against an index that is already up to date.
  *
  * @param isKeepingEarlier compares with the earlier run without replacing it
  */
-export function runBenchmark(project: Project, isKeepingEarlier: boolean): string {
-  const results = readCheckedQuestions(project).map((question) =>
-    measureQuestion(project, question),
+export function runBenchmark(
+  project: Project,
+  isKeepingEarlier: boolean,
+  startCommand: StartCommand,
+): string {
+  const questions = readCheckedQuestions(project)
+
+  const { ranking, problem } = openMeaningRanking(
+    project,
+    questions.map(({ question }) => question),
+    startCommand,
   )
+
+  const results = questions.map((question) => measureQuestion(project, question, ranking))
 
   const changeLines = compareWithKept(
     project.root,
@@ -316,6 +345,7 @@ export function runBenchmark(project: Project, isKeepingEarlier: boolean): strin
   const foundCount = foundResults.length
 
   return [
+    ...toSearchKindLines(ranking, problem),
     'rank  search vs whole question',
     ...results.map((result) => toMeasurementText(result)),
     '',

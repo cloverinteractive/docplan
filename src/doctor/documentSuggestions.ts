@@ -1,11 +1,12 @@
 // What would make the documents easier to find. Plans and rule files are left out: they are read whole.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { checkQuestionsFile } from '../search/benchmark.js'
 import { toCommandPrefix } from '../shared/commandPrefix.js'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { readHeader, splitMarkdown } from '../shared/sections.js'
 import type { Header } from '../shared/sections.js'
 import { findSources, isPlanFile, isRuleFile } from '../shared/sources.js'
@@ -30,7 +31,7 @@ function readDocuments(project: Project): readonly ProjectDocument[] {
   return findSources(project)
     .filter((path) => !isPlanFile(project, path) && !isRuleFile(project, path))
     .map((path) => {
-      const text = readFileSync(join(project.root, path), 'utf8')
+      const text = readTextFile(project.root, path)
 
       return { path, text, header: readHeader(text) }
     })

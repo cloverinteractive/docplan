@@ -8,7 +8,7 @@ In a small test with Claude Code, two questions that the docs answer took **66% 
 
 It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
 
-It runs on your machine: no account, no AI model to download, no npm dependencies, and nothing sent anywhere.
+It runs on your machine: no account, no npm dependencies, and nothing sent anywhere. It needs no AI model. An [optional add-on](#search-by-meaning) has a small one, for questions in other words than your docs, and it runs on your machine too.
 
 ## How it works
 
@@ -146,11 +146,47 @@ Releases are also copied to [GitHub Packages](https://github.com/cloverinteracti
 - a short section on finding and writing docs in `AGENTS.md`, or in `CLAUDE.md` when that's the one you have
 - five hooks in `.claude/settings.json`, next to the ones you have
 
-Run it again after an update: it only changes what is missing or out of date.
-
 Anyone who joins only runs `npm install`: the first search builds the index. That includes people who had the project before you added docplan.
 
 It doesn't decide whether your plans go in git. To keep them on your machine, add `docs/plans/` to `.gitignore`.
+
+### Updating
+
+From any version, 0.1 included:
+
+```sh
+npm install --save-dev @cloverinteractive/docplan@latest
+docplan init          # shows what the new version would change
+docplan init --write  # changes it
+docplan doctor        # says what else would help
+```
+
+- **`npm update` isn't enough.** Before 1.0, it stays in the same 0.x version: from 0.1.1 it never gets to 0.2.0.
+- **Don't skip `init`.** The search works without it, but your agents keep the instructions of the old version, and new hooks are missing. It replaces docplan's own section in `AGENTS.md`, so keep your rules outside of its marks. Your settings and the rest of your files stay as they are.
+- **The index updates itself,** with the first search.
+- **With the [add-on](#search-by-meaning),** update both packages in the same command.
+
+How do I upgrade docplan from an old version?
+
+## Adding docplan to a project that already has documents
+
+You don't have to rewrite your documents: the search works with the ones you have, with or without headers. After [`init --write`](#install), in this order:
+
+1. **Look at what is indexed.** `docplan list` shows every document. Add the ones that are missing to `files` or `folders` in `docplan.config.json`.
+2. **Ask something you know the answer to:** `docplan search "how are forms sent?"`. When it misses, the document may not have those words, or the answer may not be written down.
+3. **Decide about headers.** `docplan check` asks for one in every document, which can be a long list at first. Ask your agent to add them, or ask for fewer: `"documentFields": []` in the [settings](#settings) asks for none, and `withoutHeader` leaves out single documents. `title`, `summary` and `keywords` are the ones that help the search and `list`.
+4. **Follow `docplan doctor`.** It names what helps most in your project, with the reason and what to do. Your agent can do most of it:
+
+   > Run `npx --no -- docplan doctor`. Take the suggestions one at a time, and show me what you would change before you do it.
+
+5. **Save what old plans know.** If you have finished plans, `docplan plan to-docs` tells your agent how to turn what is still true into [documents](#from-plans-to-documents).
+6. **Write a few real questions** in `docplan.questions.json`, and run [`docplan benchmark`](#the-search-alone). From then on, you can see if a change to your documents helps.
+
+Then work as usual. After a week or two, `docplan usage` shows [what agents searched for](#usage-in-real-work), and `doctor` learns from it: which words found nothing, and which long documents are still opened whole. If people ask in other words than your documents use, try the [search by meaning](#search-by-meaning).
+
+The [guide](docs/guide.md) goes further: how to write rules that agents follow, and documents that the search finds.
+
+What do I do first when I add docplan to a project that already has documents?
 
 ## Starter rules
 
@@ -196,6 +232,7 @@ The last four are hooks, which each agent does in its own way. With another agen
 | ------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
 | [`init`](#install)                                | Shows what setting up docplan would change, or changes it  | `--write`, `--starter`                                |
 | [`search "<words>"`](#search)                     | Prints the best section, and where the next ones are       | `--limit`, `--path`, `--full`, `--brief`, `--rebuild` |
+| [`index`](#search-by-meaning)                     | Gets the documents ready to search by meaning              | `--workers`                                           |
 | [`list`](#search)                                 | Lists the documents with their status and summary          | `--path`                                              |
 | [`check`](#checks)                                | Checks the document headers and the rule files             |                                                       |
 | [`doctor`](#suggestions)                          | Suggests what would help agents find things                | `--all`                                               |
@@ -256,6 +293,44 @@ keywords: modal, popup
 
 Add them when you write the document, and when a search misses and other words find the answer. For a pair of words that several documents need, use `synonyms` in the [settings](#settings). Don't take either from a plan: plans often stay out of git, and the settings don't.
 
+### Search by meaning
+
+docplan looks for the words of a question. When someone asks "can I take back an offer?" and the document says "withdrawing a bid", it can miss. An optional add-on, [docplan-meaning](https://github.com/cloverinteractive/docplan-meaning), also compares meanings, with a small model that runs on your computer:
+
+```sh
+npm install --save-dev @cloverinteractive/docplan-meaning
+docplan index
+```
+
+That is all: `docplan search` uses it from then on. To stop, uninstall it.
+
+**Is it worth it?** With many documents and questions in everyday words, yes. With a few documents, you don't need it. These are the questions that found the right section first, in copies of two projects:
+
+| Questions                      | Words only | With the add-on | Tokens |
+| ------------------------------ | ---------- | --------------- | ------ |
+| Web app, 148 in everyday words | 32         | 43              | -23%   |
+| Web app, 58 of its own         | 39         | 42              | -10%   |
+| Web app, 54 of them reworded   | 35         | 40              | -13%   |
+| Website, 16 of its own         | 12         | 13              | -2%    |
+| Website, 12 in everyday words  | 3          | 6               | -21%   |
+
+None dropped out of the first five. We chose how much meaning counts with these same questions, so expect somewhat less. To know for your project, run `docplan benchmark` before you install it, and again after `docplan index`.
+
+**What it costs:**
+
+- **Size:** 27 MB to download and 44 MB on disk, for everyone who installs the project, CI included. docplan itself takes less than 1 MB.
+- **Time:** about a second more for each search.
+- **The first `docplan index`:** about two minutes for a project with 66 documents, with `--workers 6`. By default it uses three threads and about 0.7 GB of memory. If you stop it, it goes on from there the next time.
+
+**After that,** a search notices the sections that changed and updates them in the background. Until then, they are found by their words. After a change to many documents, it asks you to run `docplan index` again.
+
+- **A question with a code name,** such as `ContactDialog`, `MAX_PHOTOS` or a path, is only searched by words. That finds them better, and as fast as before.
+- **When the add-on can't be used,** the search goes on by words and says why.
+- **`benchmark` says which search it used,** since two computers differ when only one has run `docplan index`. `check` always uses words.
+- **It only knows English well.** We haven't tested other languages.
+
+How do I turn on the search by meaning, and is it worth it for my project?
+
 ## The index
 
 One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown is the source of truth: delete the index whenever you like, and the next search builds it again. `docplan search "<words>" --rebuild` does the same without deleting it.
@@ -294,6 +369,8 @@ erDiagram
 - `documents` has one row per file, from its header. `docplan list` reads it.
 - `sections` has one row per heading, in a full-text table (FTS5). `docplan search` reads it, and `start_line` and `end_line` are the lines the agent opens.
 - `section_parts` has the parts of each long section. The ranking doesn't use it: it only chooses which lines of a section to give.
+
+With the [add-on](#search-by-meaning), `.docplan/meaning.db` has the numbers that stand for each section's meaning. It is a file of its own because they take longer to make: only a text that changes gets new ones.
 
 ## Usage in real work
 
@@ -434,7 +511,7 @@ docplan works here, with 61 documents in the index.
 
 It looks at:
 
-- **the setup:** the instructions for agents, Claude Code's hooks, and markdown that isn't in the index
+- **the setup:** the instructions for agents, also when they are from an earlier version, Claude Code's hooks, and markdown that isn't in the index
 - **the documents:** finished plans that no document covers, missing `keywords` and summaries, questions for `benchmark` that are out of date, and last, long sections
 - **the last 30 days of [real use](#usage-in-real-work),** once there are 10 searches: words that missed, `--full`, and long documents that are often opened whole
 
@@ -490,7 +567,7 @@ node dist/bin.js --help
 
 It is written in TypeScript and published as plain JavaScript, so using it needs no TypeScript.
 
-[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why there are no embeddings, and the ideas that were tried and dropped. [Contributing](CONTRIBUTING.md) says how to try a new one.
+[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why search by meaning is an add-on, and the ideas that were tried and dropped. [Contributing](CONTRIBUTING.md) says how to try a new one.
 
 ## License
 

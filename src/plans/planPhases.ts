@@ -3,8 +3,10 @@
 import { splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 
-// "2. The request" or "Phase 2: the request".
-const PHASE_PATTERN = /^(?:phase\s+)?(\d+)\s*[.:)]/i
+// "Phase 2: the request", "Phase 2 - The request" or only "Phase 2".
+const NAMED_PHASE_PATTERN = /^phase\s+(\d+)\b/i
+// "2. The request". Without the word, a number needs a mark after it: "3 ideas for later" isn't a phase.
+const NUMBERED_PHASE_PATTERN = /^(\d+)\s*[.:)]/
 
 // The ways to say that a phase is done: every box ticked, "(done)" in its heading, or a line that starts with
 // "**Built" or "**Done". Not "**Done when", which says what is left to prove.
@@ -25,6 +27,13 @@ export type PlanSection = {
   readonly isDone: boolean
 }
 
+/** Undefined when the heading isn't a phase's. */
+function readPhaseNumber(heading: string): number | undefined {
+  const match = NAMED_PHASE_PATTERN.exec(heading) ?? NUMBERED_PHASE_PATTERN.exec(heading)
+
+  return match === null ? undefined : Number(match[1])
+}
+
 function isPhaseDone(heading: string, body: string): boolean {
   if (OPEN_BOX_PATTERN.test(body)) {
     return false
@@ -43,7 +52,7 @@ export function readPlanSections(text: string, path: string): readonly PlanSecti
 
   for (const section of splitMarkdown(text, path)) {
     const phase = groups.at(-1)?.[0]
-    const isInPhase = phase !== undefined && PHASE_PATTERN.test(phase.heading)
+    const isInPhase = phase !== undefined && readPhaseNumber(phase.heading) !== undefined
 
     if (isInPhase && section.trail.startsWith(`${phase.trail} > `)) {
       groups.at(-1)?.push(section)
@@ -55,14 +64,14 @@ export function readPlanSections(text: string, path: string): readonly PlanSecti
   return groups.map((group) => {
     const heading = group[0]?.heading ?? ''
     const body = group.map((section) => section.body).join('\n\n')
-    const phaseNumber = PHASE_PATTERN.exec(heading)?.[1]
+    const phaseNumber = readPhaseNumber(heading)
 
     return {
       heading,
       body,
       startLine: group[0]?.startLine ?? 1,
       endLine: group.at(-1)?.endLine ?? 1,
-      phaseNumber: phaseNumber === undefined ? undefined : Number(phaseNumber),
+      phaseNumber,
       isDone: phaseNumber !== undefined && isPhaseDone(heading, body),
     }
   })

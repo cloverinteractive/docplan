@@ -7,36 +7,36 @@ the first five results. Small numbers: a difference of one question can be chanc
 An idea stays only when the right section comes first more often in one project, none is lost from the first five in
 either, and the tokens don't go up. [Contributing](../CONTRIBUTING.md#trying-an-idea) says how to try one.
 
-## Why there are no embeddings
+## Why embeddings are an optional add-on
 
-They find more, but they aren't ready to ship. They do better on questions in everyday words, which don't use the words of
-the documents. We tried them twice, with small models that run on the computer. The second time, with whole questions, we
-compared the search by words with both rankings added (bge-small):
+They find more when a question doesn't use the words of the documents, but they need a model of 34 MB, and docplan is a
+hundred times smaller. So they come in a package of their own, with its own releases, and docplan works the same without it.
 
-| Questions                      | Words, first | Words, first five | Both, first | Both, first five |
-| ------------------------------ | ------------ | ----------------- | ----------- | ---------------- |
-| Web app, 148 in everyday words | 33           | 71                | 45          | 103              |
-| Web app, 54 of ours            | 33           | 51                | 37          | 51               |
-| Web app, the same 54 reworded  | 31           | 51                | 40          | 51               |
-| Website, 12 in everyday words  | 3            | 10                | 6           | 12               |
-| Website, 16 of ours            | 12           | 16                | 13          | 16               |
+Until 0.4.1 there were none. The first test, with 47 questions, brought one or two more to the first place and lost one or
+two of 55 code names. The second one had whole questions in everyday words, and searched for code names only by words:
 
-That test didn't measure tokens or searches for code names. An optional add-on has to pass both before it is built.
+| Questions                      | First, before and after | First five, before and after | Tokens |
+| ------------------------------ | ----------------------- | ---------------------------- | ------ |
+| Web app, 148 in everyday words | 32, 43                  | 71, 87                       | -23%   |
+| Web app, 58 of ours            | 39, 42                  | 57, 57                       | -10%   |
+| Web app, 54 of ours reworded   | 35, 40                  | 52, 52                       | -13%   |
+| Website, 16 of ours            | 12, 13                  | 16, 16                       | -2%    |
+| Website, 12 in everyday words  | 3, 6                    | 10, 11                       | -21%   |
+| Web app, 452 code names        | 378, 378                | 450, 450                     | 0%     |
 
-The first time, with the 47 questions of the web app, they brought one or two more to the first place, and lost one or two
-of 55 searches for code names:
+What decided how it works:
 
-| Search                  | Web app, first | Web app, first five | Tokens  | Website, first |
-| ----------------------- | -------------- | ------------------- | ------- | -------------- |
-| Words, as docplan does  | 27 of 47       | 41 of 47            | 99,498  | 12 of 16       |
-| Meaning only, MiniLM    | 15 of 47       | 34 of 47            | 152,329 | 9 of 16        |
-| Meaning only, bge-small | 22 of 47       | 35 of 47            | 228,576 | 12 of 16       |
-| Both, MiniLM            | 29 of 47       | 41 of 47            | 97,747  | 12 of 16       |
-| Both, bge-small         | 28 of 47       | 42 of 47            | 92,872  | 14 of 16       |
+| Choice                                          | What happened with the other one                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Add both rankings, with meaning at half weight  | With 0.7, six more came first (150 of 288, vs 144), but one left the first five. With 0.3, nine fewer came first |
+| Search for code names only by words             | They cost 25% more tokens in the web app, and twice as many on the website                                       |
+| Let the words choose the part of a long section | When meaning chose it, four answers were lost, and our 58 questions cost three times as many tokens              |
+| The bge-small model                             | MiniLM is smaller, but lost right answers, and cost 51% more tokens in one set                                   |
+| The engine as WebAssembly, without native files | The usual library takes 377 MB, since it has the native files of every system                                    |
+| A program that docplan starts                   | Inside docplan, a model that fails could stop the search                                                         |
 
-They also cost a model of 23 or 33 MB, a library of 377 MB as npm installs it, about 0.3 to 0.4 seconds more in each search,
-and two to four minutes to index the web app instead of under a second. In the first test, adding `keywords` to five documents got 43 of 47, with 59,705 tokens. Whoever wrote them knew the misses, so that is the
-best case.
+The weight was chosen with these same questions. On docplan's own documents, which had no part in it, 4 of 10 new questions got
+better results and none got worse, as judged by the agent that wrote them.
 
 ## Why there is no API or MCP server
 
@@ -47,13 +47,22 @@ docplan works with can already run a command.
 
 docplan never uses an LLM to rewrite a question or to summarize a section. The agent that runs it is the model: it chooses
 the words, reads the result and searches again. So docplan needs no account and no key, sends nothing anywhere, and gives
-the same answer to the same question.
+the same answer to the same question. The model of the optional add-on doesn't write anything: it only says how close two
+texts are.
 
 ## Why it uses Node's own SQLite
 
 There is nothing else to install. An npm driver would add a dependency with a native binary, and the `sqlite3` command,
 which 0.2.0 used, had to be on the computer. That is why the minimum is Node 22.16: 22.13, 22.14 and 22.15 have no
 full-text search. Only `src/shared/sqlite.ts` uses it, so a change in Node's functions stays there.
+
+## Why files are read synchronously
+
+Each command is a program of its own that does one thing and ends, so nothing else waits while it reads. Reading
+asynchronously would take the same memory: the whole text is there either way. What matters is how many documents are in
+memory at once, so the index is built one document at a time. For 20 MB of markdown in 1,000 files, that went from 141 MB
+to 73 MB. One document is still read whole, and a single file of 20 MB takes about 220 MB. Such a file is some five
+million tokens, which no agent could read.
 
 ## Why a long section is ranked whole and then narrowed
 

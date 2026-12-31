@@ -43,6 +43,18 @@ It could rain.
 const PROJECT_FILES = { 'docplan.config.json': '{}', 'docs/plans/01-forms.md': PLAN }
 
 describe('docplan plan show', () => {
+  it('knows a phase by its word, whatever comes after the number', (test) => {
+    const root = createProject(test, {
+      'docplan.config.json': '{}',
+      'docs/plans/01-forms.md':
+        '---\nstatus: ready\n---\n# Forms\n## 3 ideas for later\n- [ ] Colors.\n## Phase 1 - The page\n- [x] Draw it.\n## Phase 2\n- [ ] Send it.',
+    })
+
+    const { output } = runCommand(['plan', 'show', '1'], root)
+
+    assert.match(output, /^docs\/plans\/01-forms\.md:9-10\n## Phase 2\n- \[ \] Send it\./m)
+  })
+
   it('prints the first phase that is not done, and only the lines of the rest', (test) => {
     const root = createProject(test, PROJECT_FILES)
     const { output } = runCommand(['plan', 'show', '1'], root)

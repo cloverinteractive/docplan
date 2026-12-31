@@ -2,7 +2,7 @@
   {
     "question": "could we add embeddings or a vector database",
     "path": "docs/decisions.md",
-    "heading": "Why there are no embeddings"
+    "heading": "Why embeddings are an optional add-on"
   },
   {
     "question": "should docplan expose an MCP server",

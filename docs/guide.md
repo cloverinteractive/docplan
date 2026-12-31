@@ -102,6 +102,8 @@ change it after reading only that folder.
   good `keywords`.
 - **Ask what to improve first.** `docplan doctor` names the rules that name documents but not the search, and the
   documents without `keywords`.
+- **Consider the [search by meaning](../README.md#search-by-meaning)** when you have many documents and good `keywords`
+  aren't enough. It is an add-on, and a clear heading and a closing question still help everyone who doesn't have it.
 - **Check what a new document took from others.** Run `docplan benchmark` before you write it, and `benchmark --keep`
   after: it lists the questions that moved.
 - **Describe how it is now.** Git has the history.

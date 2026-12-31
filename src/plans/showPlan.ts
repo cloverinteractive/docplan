@@ -1,9 +1,8 @@
 // The text of `docplan plan show`: the phase to work on and where the rest is, so that an agent doesn't
 // read a whole plan again to know what comes next.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { MARKDOWN_EXTENSION } from '../shared/sources.js'
 import { findCurrentPlan } from './currentPlan.js'
 import { findNextPhase, readPlanSections, toPhases } from './planPhases.js'
@@ -81,7 +80,7 @@ export function showPlan(
 ): ShownPlan {
   const plan = findPlan(project, planName)
   const path = `${project.settings.plansFolder}/${plan.name}${MARKDOWN_EXTENSION}`
-  const text = readFileSync(join(project.root, path), 'utf8')
+  const text = readTextFile(project.root, path)
   const sections = readPlanSections(text, path)
   const phases = toPhases(sections)
 

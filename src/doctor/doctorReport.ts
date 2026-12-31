@@ -19,6 +19,7 @@ import {
   suggestIndexing,
   suggestInstall,
   suggestInstructions,
+  suggestNewInstructions,
   suggestSearchInRules,
 } from './setupSuggestions.js'
 import { toCountText } from './suggestion.js'
@@ -33,6 +34,7 @@ function findSuggestions(project: Project): readonly Suggestion[] {
   return [
     ...suggestInstall(project),
     ...suggestInstructions(project),
+    ...suggestNewInstructions(project),
     ...suggestSearchInRules(project),
     ...suggestPlansToDocuments(project),
     ...suggestKeywords(project),

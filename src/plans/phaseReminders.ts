@@ -1,10 +1,10 @@
 // What Claude Code is told about a plan's phases: to stop for a new session when one is done, and which one
 // comes next when a session starts. A hook can't start a session or clear one, so the person has to.
 
-import { readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import { toCommandPrefix } from '../shared/commandPrefix.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { readHeader } from '../shared/sections.js'
 import { MARKDOWN_EXTENSION } from '../shared/sources.js'
 import { findCurrentPlan } from './currentPlan.js'
@@ -72,7 +72,7 @@ export function toNextPhaseText(project: Project): string | undefined {
   }
 
   const path = `${project.settings.plansFolder}/${plan.name}${MARKDOWN_EXTENSION}`
-  const text = readFileSync(join(project.root, path), 'utf8')
+  const text = readTextFile(project.root, path)
   const nextPhase = findNextPhase(readPhases(text, path), plan.status)
 
   return nextPhase === undefined

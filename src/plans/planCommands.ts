@@ -5,6 +5,7 @@ import { updateIndex } from '../search/sectionIndex.js'
 import { toDateText } from '../shared/dateText.js'
 import { openProject } from '../shared/project.js'
 import type { Project } from '../shared/project.js'
+import { readWholeNumber } from '../shared/wholeNumber.js'
 import { recordDocumentRead } from '../usage/usageRecord.js'
 import { archivePlans } from './archivePlans.js'
 import { createPlan, toAuthor } from './createPlan.js'
@@ -12,8 +13,6 @@ import { DEFAULT_PLAN_COUNT, toDocumentingText } from './finishedPlans.js'
 import { toPlanListText } from './plans.js'
 import { showPlan } from './showPlan.js'
 import type { ShownPlan } from './showPlan.js'
-
-const WHOLE_NUMBER_PATTERN = /^[1-9]\d*$/
 
 type PlanCommandInput = {
   readonly commandArguments: readonly string[]
@@ -53,15 +52,6 @@ function runPlanArchive({ commandArguments, folder }: PlanCommandInput): string 
   return archivePlans(openProject(folder), values['dry-run'])
 }
 
-/** A whole number above 0, or undefined when the option isn't there. */
-function toNumber(name: string, value: string | undefined): number | undefined {
-  if (value !== undefined && !WHOLE_NUMBER_PATTERN.test(value)) {
-    throw new Error(`--${name} must be a whole number above 0, not "${value}".`)
-  }
-
-  return value === undefined ? undefined : Number(value)
-}
-
 /** The phase counts as read, like the lines that an agent opens. */
 function recordShownPhase(project: Project, { path, phaseLines }: ShownPlan): void {
   if (phaseLines === undefined) {
@@ -88,7 +78,8 @@ function runPlanShow({ commandArguments, folder }: PlanCommandInput): string {
   })
 
   const project = openProject(folder)
-  const shownPlan = showPlan(project, positionals.join(' '), toNumber('phase', values.phase))
+  const phase = values.phase === undefined ? undefined : readWholeNumber('phase', values.phase)
+  const shownPlan = showPlan(project, positionals.join(' '), phase)
 
   recordShownPhase(project, shownPlan)
 
@@ -99,11 +90,11 @@ function runPlanToDocs({ commandArguments, folder }: PlanCommandInput): string {
   const { values, positionals } = parseArgs({
     args: [...commandArguments],
     allowPositionals: true,
-    options: { limit: { type: 'string' } },
+    options: { limit: { type: 'string', default: String(DEFAULT_PLAN_COUNT) } },
   })
 
   const project = openProject(folder)
-  const limit = toNumber('limit', values.limit) ?? DEFAULT_PLAN_COUNT
+  const limit = readWholeNumber('limit', values.limit)
 
   // It searches for the documents that may cover each plan.
   updateIndex(project)

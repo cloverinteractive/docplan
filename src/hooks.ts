@@ -1,7 +1,7 @@
 // What Claude Code's hooks call. Each one takes the hook's input and returns what to print, or an empty
 // string when there is nothing to say.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { findCurrentPlan } from './plans/currentPlan.js'
 import { hasDocuments } from './plans/finishedPlans.js'
@@ -9,8 +9,10 @@ import { toNextPhaseText, toPhaseDoneReason } from './plans/phaseReminders.js'
 import { BUILT_STATUS } from './plans/plans.js'
 import { toCommandPrefix } from './shared/commandPrefix.js'
 import { findHeaderProblems, findModelProblems, isOpenPlan } from './shared/documentHeader.js'
+import { isDebugging } from './shared/errorText.js'
 import { isRecord, openProject, SETTINGS_FILE } from './shared/project.js'
 import type { Project } from './shared/project.js'
+import { readTextFile } from './shared/readTextFile.js'
 import { readHeader } from './shared/sections.js'
 import { findSources, MARKDOWN_EXTENSION } from './shared/sources.js'
 import { findTerminalReads } from './usage/terminalReads.js'
@@ -28,6 +30,25 @@ export type HookInput = {
   readonly data: unknown
   /** Where the hook runs. */
   readonly folder: string
+}
+
+/** What Claude asked its tool to do, such as the file to read. Empty when the data has another format. */
+function readToolInput(data: unknown): Readonly<Record<string, unknown>> {
+  return isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
+}
+
+function readSession(data: unknown): string {
+  return isRecord(data) && typeof data.session_id === 'string' ? data.session_id : ''
+}
+
+/** A file's path as the index has it: from the project's folder, with forward slashes. */
+function toProjectPath({ root }: Project, filePath: string): string {
+  return relative(root, filePath).split(sep).join('/')
+}
+
+/** Whether a project uses docplan. An agent can also read documents of one that doesn't. */
+function hasSettings({ root }: Project): boolean {
+  return existsSync(join(root, SETTINGS_FILE))
 }
 
 /**
@@ -58,6 +79,43 @@ function isBuiltWithoutDocuments({ root, settings }: Project, path: string, text
   )
 }
 
+/** What the document's header lacks or gets wrong. */
+function toHeaderReasons(
+  { settings }: Project,
+  path: string,
+  text: string,
+  data: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  // Claude Code sends the model since 2.1.345. With an older version it is only checked to be there.
+  const modelProblems =
+    typeof data.model === 'string' && isAuthoring(data.tool_name, readToolInput(data).new_string)
+      ? findModelProblems(text, data.model)
+      : []
+
+  const problems = [...findHeaderProblems(settings, path, text), ...modelProblems]
+
+  return problems.length === 0
+    ? []
+    : [
+        `The header of ${path} needs attention: ${problems.join('; ')}. Use the agent, version and model of this session.`,
+      ]
+}
+
+/** The reminder to move what a plan settled to the documents, when this save marked it as built. */
+function toBuiltReasons(
+  project: Project,
+  path: string,
+  text: string,
+  data: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  return isMarkedBuilt(data.tool_name, readToolInput(data).new_string) &&
+    isBuiltWithoutDocuments(project, path, text)
+    ? [
+        `This plan is built. Before its pull request, move what stays true to the documents: ${toCommandPrefix(project.root)} plan to-docs ${basename(path, MARKDOWN_EXTENSION)} says how.`,
+      ]
+    : []
+}
+
 /** The reminder to start a new session, when this edit finished a phase of an open plan. */
 function toPhaseReasons(
   { settings }: Project,
@@ -83,7 +141,7 @@ function toPhaseReasons(
  * or one of its phases is done.
  */
 export function toDocumentSavedAnswer({ data }: HookInput): string {
-  const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
+  const toolInput = readToolInput(data)
   const filePath = toolInput.file_path
 
   if (!isRecord(data) || typeof filePath !== 'string' || !existsSync(filePath)) {
@@ -91,34 +149,17 @@ export function toDocumentSavedAnswer({ data }: HookInput): string {
   }
 
   const project = openProject(dirname(filePath))
-  const path = relative(project.root, filePath).split(sep).join('/')
+  const path = toProjectPath(project, filePath)
 
   if (!findSources(project).includes(path) || project.settings.withoutHeader.includes(path)) {
     return ''
   }
 
-  const text = readFileSync(filePath, 'utf8')
-
-  // Claude Code sends the model since 2.1.345. With an older version it is only checked to be there.
-  const modelProblems =
-    typeof data.model === 'string' && isAuthoring(data.tool_name, toolInput.new_string)
-      ? findModelProblems(text, data.model)
-      : []
-
-  const problems = [...findHeaderProblems(project.settings, path, text), ...modelProblems]
+  const text = readTextFile(project.root, path)
 
   const reasons = [
-    ...(problems.length > 0
-      ? [
-          `The header of ${path} needs attention: ${problems.join('; ')}. Use the agent, version and model of this session.`,
-        ]
-      : []),
-    ...(isMarkedBuilt(data.tool_name, toolInput.new_string) &&
-    isBuiltWithoutDocuments(project, path, text)
-      ? [
-          `This plan is built. Before its pull request, move what stays true to the documents: ${toCommandPrefix(project.root)} plan to-docs ${basename(path, MARKDOWN_EXTENSION)} says how.`,
-        ]
-      : []),
+    ...toHeaderReasons(project, path, text, data),
+    ...toBuiltReasons(project, path, text, data),
     ...toPhaseReasons(project, path, text, toolInput),
   ]
 
@@ -129,13 +170,13 @@ export function toDocumentSavedAnswer({ data }: HookInput): string {
 
 /** Whether the CLAUDE.md beside a rule file includes it, with a line such as "@AGENTS.md". */
 function isLoadedByClaude(root: string, core: string): boolean {
-  const claudePath = join(root, dirname(core), CLAUDE_FILE)
+  const claudePath = join(dirname(core), CLAUDE_FILE)
 
-  if (!existsSync(claudePath)) {
+  if (!existsSync(join(root, claudePath))) {
     return false
   }
 
-  const importedPaths = [...readFileSync(claudePath, 'utf8').matchAll(IMPORT_PATTERN)].map(
+  const importedPaths = [...readTextFile(root, claudePath).matchAll(IMPORT_PATTERN)].map(
     (match) => match[1],
   )
 
@@ -214,23 +255,22 @@ function toLineNumber(value: unknown): number | undefined {
 
 /** After an agent reads a document, writes down which lines. Says nothing. */
 export function recordReadDocument({ data }: HookInput): string {
-  const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
+  const toolInput = readToolInput(data)
   const filePath = toolInput.file_path
 
-  if (!isRecord(data) || typeof filePath !== 'string' || !filePath.endsWith(MARKDOWN_EXTENSION)) {
+  if (typeof filePath !== 'string' || !filePath.endsWith(MARKDOWN_EXTENSION)) {
     return ''
   }
 
   const project = openProject(dirname(filePath))
-  const path = relative(project.root, filePath).split(sep).join('/')
+  const path = toProjectPath(project, filePath)
 
-  // An agent can read a document of another project, which may not use docplan at all.
-  if (!existsSync(join(project.root, SETTINGS_FILE)) || !findSources(project).includes(path)) {
+  if (!hasSettings(project) || !findSources(project).includes(path)) {
     return ''
   }
 
   recordDocumentRead(project, {
-    session: typeof data.session_id === 'string' ? data.session_id : '',
+    session: readSession(data),
     path,
     firstLine: toLineNumber(toolInput.offset),
     lineCount: toLineNumber(toolInput.limit),
@@ -241,22 +281,21 @@ export function recordReadDocument({ data }: HookInput): string {
 
 /** After an agent runs a command, writes down the documents it read. Never the command. Says nothing. */
 export function recordTerminalCommand({ data, folder }: HookInput): string {
-  const toolInput = isRecord(data) && isRecord(data.tool_input) ? data.tool_input : {}
-  const { command } = toolInput
+  const { command } = readToolInput(data)
 
-  if (!isRecord(data) || typeof command !== 'string') {
+  if (typeof command !== 'string') {
     return ''
   }
 
-  const commandFolder = typeof data.cwd === 'string' ? data.cwd : folder
+  const commandFolder = isRecord(data) && typeof data.cwd === 'string' ? data.cwd : folder
   const project = openProject(commandFolder)
 
-  if (!existsSync(join(project.root, SETTINGS_FILE))) {
+  if (!hasSettings(project)) {
     return ''
   }
 
   recordTerminalReads(project, {
-    session: typeof data.session_id === 'string' ? data.session_id : '',
+    session: readSession(data),
     paths: findTerminalReads(project, { command, folder: commandFolder }),
   })
 
@@ -280,7 +319,11 @@ export function runHook(hookName: string, inputText: string, folder: string): st
 
   try {
     return toAnswer({ data: JSON.parse(inputText || '{}'), folder })
-  } catch {
+  } catch (error) {
+    if (isDebugging()) {
+      throw error
+    }
+
     // A hook must never get in the way of the agent's work: any problem here says nothing.
     return ''
   }

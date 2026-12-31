@@ -4,10 +4,9 @@
 // The sign is the code names in backticks, such as `PROPOSAL_OPEN`: when no document has them, what the plan
 // says about them is probably nowhere else. It's a sign and not a proof, so an agent still decides.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { estimateTokens } from '../shared/estimateTokens.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { splitMarkdown } from '../shared/sections.js'
 import { findSources, isPlanFile, isRuleFile } from '../shared/sources.js'
 
@@ -51,7 +50,7 @@ export type PlanCoverage = {
 export function readDocuments(project: Project): readonly Document[] {
   return findSources(project)
     .filter((path) => !isPlanFile(project, path))
-    .map((path) => ({ path, text: readFileSync(join(project.root, path), 'utf8') }))
+    .map((path) => ({ path, text: readTextFile(project.root, path) }))
 }
 
 function toCodeNames(text: string): readonly string[] {

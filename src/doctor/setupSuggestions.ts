@@ -1,9 +1,10 @@
 // What would help in how the project is set up: its hooks, its instructions for agents and its settings.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { findProjectProblems } from '../checks/checkProject.js'
 import { addHooks, CLAUDE_SETTINGS_FILE } from '../setup/claudeSettings.js'
+import { hasOldInstructions, toInstructions } from '../setup/instructions.js'
 import {
   isInstalled,
   isNodeProject,
@@ -12,6 +13,7 @@ import {
 } from '../shared/commandPrefix.js'
 import type { Project } from '../shared/project.js'
 import { SETTINGS_FILE, toCleanPath } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import {
   findMarkdownIn,
   findSources,
@@ -29,9 +31,7 @@ const SEARCH_PATTERN = /\bdocplan\b["'`]?\s+search\b/
 const PATH_PATTERN = /[\p{L}\p{N}_@./-]+/gu
 
 function readText(root: string, path: string): string {
-  const fullPath = join(root, path)
-
-  return existsSync(fullPath) ? readFileSync(fullPath, 'utf8') : ''
+  return existsSync(join(root, path)) ? readTextFile(root, path) : ''
 }
 
 /** What `init` would do, for the person to look at first: it can add more than what is missing. */
@@ -112,7 +112,25 @@ export function suggestInstructions(project: Project): readonly Suggestion[] {
       ]
 }
 
-/** A path and all the folders it is in: "docs/a/b.md", "docs/a" and "docs". */
+/** After an update, the instructions of the earlier version are still there until init changes them. */
+export function suggestNewInstructions({ root, settings }: Project): readonly Suggestion[] {
+  const instructions = toInstructions(toCommandPrefix(root), settings.plansFolder)
+
+  // Only the first one that exists: it is the one that init changes.
+  const path = AGENT_FILES.find((name) => existsSync(join(root, name)))
+
+  return path === undefined || !hasOldInstructions(readText(root, path), instructions)
+    ? []
+    : [
+        {
+          found: `docplan's section in ${path} isn't the one of this version.`,
+          reason: 'Agents search the way it says, and each version improves it.',
+          action: toInitAction(root),
+        },
+      ]
+}
+
+/** A path and all the folders it is in:"docs/a/b.md", "docs/a" and "docs". */
 function toPathAndFolders(path: string): readonly string[] {
   const folder = posix.dirname(path)
 

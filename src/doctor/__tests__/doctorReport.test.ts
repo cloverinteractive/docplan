@@ -121,6 +121,21 @@ describe('docplan doctor', () => {
     assert.doesNotMatch(output, /Rules that name documents/)
   })
 
+  it('notices the instructions of an earlier version, and not a formatter at work', (test) => {
+    const root = createProject(test, { ...GOOD_PROJECT, 'AGENTS.md': '# Rules\n' })
+    const agentsPath = join(root, 'AGENTS.md')
+
+    runCommand(['init', '--write'], root)
+
+    const instructions = readFileSync(agentsPath, 'utf8')
+
+    writeProjectFile(root, 'AGENTS.md', instructions.replaceAll('\n  ', ' '))
+    assert.doesNotMatch(runDoctor(root), /isn't the one of this version/)
+
+    writeProjectFile(root, 'AGENTS.md', instructions.replace('without adding guesses', ''))
+    assert.match(runDoctor(root), /^1\. docplan's section in AGENTS\.md isn't the one of this/m)
+  })
+
   it('names the rules that send agents to documents without the search', (test) => {
     const rules = [
       { core: 'api/AGENTS.md', folder: 'api/agents', maxLines: 200 },

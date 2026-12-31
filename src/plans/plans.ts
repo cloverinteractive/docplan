@@ -1,9 +1,10 @@
 // Reads the plans of a project from their headers.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOpenPlan } from '../shared/documentHeader.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { readHeader } from '../shared/sections.js'
 import { MARKDOWN_EXTENSION, toDoneFolder } from '../shared/sources.js'
 
@@ -12,6 +13,8 @@ export const BUILT_STATUS = 'built'
 
 const NUMBER_PATTERN = /^(\d+)-/
 const WHOLE_NUMBER_PATTERN = /^\d+$/
+const LIST_BRACKETS_PATTERN = /^\[(.*)\]$/
+const ITEM_QUOTES_PATTERN = /^(['"])(.*)\1$/
 
 export type Plan = {
   /** The file's name without its extension: 03-contact-form. */
@@ -28,11 +31,12 @@ export type Plan = {
   readonly docs: string
 }
 
-/** The items of a header field, which has commas between them. */
+/** The items of a header field: "03, 05", or as YAML writes a list, "[03, '05']". */
 export function toList(value: string | undefined): readonly string[] {
   return (value ?? '')
+    .replace(LIST_BRACKETS_PATTERN, '$1')
     .split(',')
-    .map((item) => item.trim())
+    .map((item) => item.trim().replace(ITEM_QUOTES_PATTERN, '$2'))
     .filter((item) => item.length > 0)
 }
 
@@ -57,7 +61,7 @@ export function readOpenPlans({ root, settings }: Project): readonly Plan[] {
   return readFileNames(join(root, plansFolder))
     .filter((fileName) => isOpenPlan(plansFolder, `${plansFolder}/${fileName}`))
     .map((fileName) => {
-      const header = readHeader(readFileSync(join(root, plansFolder, fileName), 'utf8'))
+      const header = readHeader(readTextFile(root, `${plansFolder}/${fileName}`))
 
       return {
         name: toPlanName(fileName),

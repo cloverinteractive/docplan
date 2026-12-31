@@ -1,13 +1,13 @@
 // The questions at the end of sections that bring up another section first: they are too general, or both
 // sections answer them.
 
-import { readFileSync } from 'node:fs'
-import { join, posix } from 'node:path'
+import { posix } from 'node:path'
 import { findSections } from '../search/findSections.js'
 import { toMatchQuery } from '../search/matchQuery.js'
 import { updateIndex } from '../search/sectionIndex.js'
 import { readClosingQuestions } from '../shared/closingQuestions.js'
 import type { Project } from '../shared/project.js'
+import { readTextFile } from '../shared/readTextFile.js'
 import { splitMarkdown } from '../shared/sections.js'
 import type { Section } from '../shared/sections.js'
 import { findSources, isPlanFile, isRuleFile } from '../shared/sources.js'
@@ -47,7 +47,7 @@ export function findQuestionWarnings(project: Project): readonly string[] {
     .filter((path) => !isPlanFile(project, path) && !isRuleFile(project, path))
     // A template, such as _template.md.
     .filter((path) => !posix.basename(path).startsWith('_'))
-    .flatMap((path) => splitMarkdown(readFileSync(join(project.root, path), 'utf8'), path))
+    .flatMap((path) => splitMarkdown(readTextFile(project.root, path), path))
     .flatMap((section) =>
       readClosingQuestions(section.body).map((question) => ({ section, question })),
     )

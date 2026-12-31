@@ -1,6 +1,6 @@
 // The only module that talks to SQLite, through the one that comes with Node.
 
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
 
 const MISSING_FTS5_ERROR = 'no such module: fts5'
 const DAMAGED_FILE_PATTERN = /file is not a database|disk image is malformed/
@@ -10,7 +10,7 @@ const NODE_HINT = 'Use Node 22.16 or later: the ones from nodejs.org have it.'
 // Two sessions can write at the same time: the second one waits.
 const WAIT_MILLISECONDS = 2000
 
-export type SqlValue = string | number
+export type SqlValue = string | number | Uint8Array
 
 export type SqlStatement = {
   readonly sql: string
@@ -77,11 +77,15 @@ function useDatabase<Result>(
   }
 }
 
-/** Runs the schema and then every statement, all of them or none. */
+/**
+ * Runs the schema and then every statement, all of them or none.
+ *
+ * @param statements a list, or a generator when all of them together would take too much memory
+ */
 export function writeRows(
   databasePath: string,
   schemaSql: string,
-  statements: readonly SqlStatement[],
+  statements: Iterable<SqlStatement>,
 ): void {
   useDatabase(databasePath, (database) => {
     // IMMEDIATE takes the lock now. Taken later, halfway through, SQLite fails instead of waiting.
@@ -89,12 +93,14 @@ export function writeRows(
     database.exec('BEGIN IMMEDIATE;')
     database.exec(schemaSql)
 
-    const preparedStatements = new Map(
-      [...new Set(statements.map(({ sql }) => sql))].map((sql) => [sql, database.prepare(sql)]),
-    )
+    // Most statements only differ in their values, and preparing one takes longer than running it.
+    const preparedStatements = new Map<string, StatementSync>()
 
     for (const { sql, values } of statements) {
-      preparedStatements.get(sql)?.run(...values)
+      const statement = preparedStatements.get(sql) ?? database.prepare(sql)
+
+      preparedStatements.set(sql, statement)
+      statement.run(...values)
     }
 
     database.exec('COMMIT;')
