@@ -38,6 +38,19 @@ export function toInstructions(commandPrefix: string, plansFolder: string): stri
 ${END_MARK}`
 }
 
+/** With one space between words, since a formatter can wrap the lines in another way. */
+function toComparableText(text: string): string {
+  return text.replaceAll(/\s+/g, ' ').trim()
+}
+
+/** Whether a file has the section, but not as this version writes it. */
+export function hasOldInstructions(text: string, instructions: string): boolean {
+  return (
+    text.includes(START_MARK) &&
+    toComparableText(addInstructions(text, instructions)) !== toComparableText(text)
+  )
+}
+
 /** Adds the section at the end of a file's text, or replaces the one that is there. */
 export function addInstructions(text: string, instructionsText: string): string {
   // Git on Windows can write every line end as two characters. Without this, the section would always look changed.

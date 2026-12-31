@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { findProjectProblems } from '../checks/checkProject.js'
 import { addHooks, CLAUDE_SETTINGS_FILE } from '../setup/claudeSettings.js'
+import { hasOldInstructions, toInstructions } from '../setup/instructions.js'
 import {
   isInstalled,
   isNodeProject,
@@ -111,7 +112,25 @@ export function suggestInstructions(project: Project): readonly Suggestion[] {
       ]
 }
 
-/** A path and all the folders it is in: "docs/a/b.md", "docs/a" and "docs". */
+/** After an update, the instructions of the earlier version are still there until init changes them. */
+export function suggestNewInstructions({ root, settings }: Project): readonly Suggestion[] {
+  const instructions = toInstructions(toCommandPrefix(root), settings.plansFolder)
+
+  // Only the first one that exists: it is the one that init changes.
+  const path = AGENT_FILES.find((name) => existsSync(join(root, name)))
+
+  return path === undefined || !hasOldInstructions(readText(root, path), instructions)
+    ? []
+    : [
+        {
+          found: `docplan's section in ${path} isn't the one of this version.`,
+          reason: 'Agents search the way it says, and each version improves it.',
+          action: toInitAction(root),
+        },
+      ]
+}
+
+/** A path and all the folders it is in:"docs/a/b.md", "docs/a" and "docs". */
 function toPathAndFolders(path: string): readonly string[] {
   const folder = posix.dirname(path)
 
