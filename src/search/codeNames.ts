@@ -11,6 +11,14 @@ export function splitCodeName(name: string): string {
   return name.split(WORD_START_PATTERN).join(' ')
 }
 
+// ContactDialog, MAX_PHOTOS, user_id, send() and docs/forms.md.
+const CODE_NAME_PATTERN = /[a-z][A-Z]|[\p{L}\p{N}]_[\p{L}\p{N}]|\(\)|\//u
+
+/** Whether a question names something in the code or a path. Only its words can find that. */
+export function hasCodeName(question: string): boolean {
+  return CODE_NAME_PATTERN.test(question)
+}
+
 /** The words of every camel case name in a text, each name once. */
 export function findCodeNameWords(text: string): string {
   const words = new Set(text.match(WORD_PATTERN))

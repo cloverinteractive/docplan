@@ -17,28 +17,38 @@ const PIECE_STEP = 1300
 const PADDING_PATTERN = /[ \t]{2,}/g
 const DIVIDER_PATTERN = /-{4,}/g
 
+export type Piece = {
+  /** What the model reads. */
+  readonly text: string
+  readonly section: Section
+  /** The lines that a search shows for this piece: the section, or a part of a long one. */
+  readonly part: Section
+}
+
 /** What a piece starts with says what it is about: the document's title and the headings above it. */
-function toPieceTexts(section: Section, title: string): readonly string[] {
-  return toSectionParts(section).flatMap(({ body }) => {
-    const text = body.replace(PADDING_PATTERN, ' ').replace(DIVIDER_PATTERN, '---')
+function toPieces(section: Section, title: string): readonly Piece[] {
+  return toSectionParts(section).flatMap((part) => {
+    const text = part.body.replace(PADDING_PATTERN, ' ').replace(DIVIDER_PATTERN, '---')
     const pieceCount = Math.ceil(text.length / PIECE_STEP)
 
     return Array.from({ length: pieceCount }, (_, pieceIndex) => {
       const start = pieceIndex * PIECE_STEP
 
-      return `${title} ${section.trail}\n${text.slice(start, start + PIECE_LENGTH)}`
+      return {
+        text: `${title} ${section.trail}\n${text.slice(start, start + PIECE_LENGTH)}`,
+        section,
+        part,
+      }
     })
   })
 }
 
-/** The texts of all the documents, each one once. */
-export function readPieceTexts(project: Project): readonly string[] {
-  const texts = findSources(project).flatMap((path) => {
+/** The pieces of all the documents. Two can have the same text. */
+export function readPieces(project: Project): readonly Piece[] {
+  return findSources(project).flatMap((path) => {
     const text = readFileSync(join(project.root, path), 'utf8')
     const title = readHeader(text).title ?? ''
 
-    return splitMarkdown(text, path).flatMap((section) => toPieceTexts(section, title))
+    return splitMarkdown(text, path).flatMap((section) => toPieces(section, title))
   })
-
-  return [...new Set(texts)]
 }

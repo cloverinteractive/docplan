@@ -2,6 +2,7 @@
 // document changes: a vector takes long to make, and stays right for as long as its text is the same.
 
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLocalFolder, LOCAL_FOLDER } from '../shared/localFolder.js'
 import { readRows, writeRows } from '../shared/sqlite.js'
@@ -25,6 +26,11 @@ export function toVectorKey(model: string, text: string): string {
   return createHash('sha256').update(`${model}\n${text}`).digest('hex')
 }
 
+/** The 32-bit numbers in the bytes. Copied, since they have to start at a multiple of four. */
+export function toNumbers(vector: Uint8Array): Float32Array {
+  return new Float32Array(Uint8Array.from(vector).buffer)
+}
+
 export function createVectorStore(root: string): void {
   createLocalFolder(root)
   writeRows(toVectorsPath(root), SCHEMA_SQL, [])
@@ -36,6 +42,20 @@ export function readVectorKeys(root: string): ReadonlySet<string> {
   }[]
 
   return new Set(rows.map(({ key }) => key))
+}
+
+/** Every vector by its key. Empty before the first `docplan index`. */
+export function readVectors(root: string): ReadonlyMap<string, Float32Array> {
+  if (!existsSync(toVectorsPath(root))) {
+    return new Map()
+  }
+
+  const rows = readRows(
+    toVectorsPath(root),
+    'SELECT key, vector FROM vectors;',
+  ) as readonly KeyedVector[]
+
+  return new Map(rows.map(({ key, vector }) => [key, toNumbers(vector)]))
 }
 
 export function addVectors(root: string, vectors: readonly KeyedVector[]): void {

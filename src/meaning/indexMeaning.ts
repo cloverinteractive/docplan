@@ -1,7 +1,7 @@
 import { availableParallelism } from 'node:os'
 import type { Project } from '../shared/project.js'
 import { ADD_ON_PACKAGE, embedTexts, findAddOn } from './addOn.js'
-import { readPieceTexts } from './pieces.js'
+import { readPieces } from './pieces.js'
 import {
   addVectors,
   createVectorStore,
@@ -56,10 +56,8 @@ export function indexMeaning(project: Project, options: MeaningOptions): string 
 
   const knownKeys = readVectorKeys(root)
 
-  const items = readPieceTexts(project).map((text) => ({
-    text,
-    key: toVectorKey(addOn.model, text),
-  }))
+  const texts = new Set(readPieces(project).map(({ text }) => text))
+  const items = [...texts].map((text) => ({ text, key: toVectorKey(addOn.model, text) }))
 
   const missingItems = items.filter(({ key }) => !knownKeys.has(key))
   const batchSize = options.workers * TEXTS_PER_WORKER

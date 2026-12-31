@@ -6,10 +6,12 @@ import { runHook } from './hooks.js'
 import { readPackageVersion } from './packageVersion.js'
 import { DEFAULT_PLAN_COUNT } from './plans/finishedPlans.js'
 import { indexMeaning, toDefaultWorkers } from './meaning/indexMeaning.js'
+import { openMeaningRanking } from './meaning/meaningRanking.js'
+import type { StartCommand } from './meaning/meaningRanking.js'
 import { runPlanCommand } from './plans/planCommands.js'
 import { runBenchmark } from './search/benchmark.js'
-import { DEFAULT_LIMIT, findDocuments, findSections } from './search/findSections.js'
-import { toMatchQuery } from './search/matchQuery.js'
+import { DEFAULT_LIMIT, findDocuments } from './search/findSections.js'
+import { findMeaningfulWords } from './search/matchQuery.js'
 import {
   isBestPrinted,
   toBestText,
@@ -17,6 +19,7 @@ import {
   toDocumentText,
   toFullText,
 } from './search/resultText.js'
+import { searchSections } from './search/searchSections.js'
 import { updateIndex } from './search/sectionIndex.js'
 import { initProject } from './setup/initProject.js'
 import { openProject } from './shared/project.js'
@@ -34,8 +37,9 @@ export type CommandSurroundings = {
   readonly folder: string
   /** What was piped in. Read only by the hooks, since reading waits for it to end. */
   readonly readInput: () => string
-  /** Says how far a slow command is, while it runs. */
+  /** Says how far a slow command is, or why it searched only by words. Apart from the output. */
   readonly writeProgress: (text: string) => void
+  readonly startCommand: StartCommand
 }
 
 type CommandInput = CommandSurroundings & {
@@ -96,7 +100,13 @@ function toPathPrefix(path: string): string {
   return path.replaceAll('\\', '/').replace(/^\.\//, '')
 }
 
-function runSearch({ commandArguments, folder }: CommandInput): string {
+function toWordsOnlyText(problem: string): string {
+  return `Searched only by words. ${problem}\n`
+}
+
+function runSearch(input: CommandInput): string {
+  const { commandArguments, folder, writeProgress, startCommand } = input
+
   const { values, positionals } = parseArgs({
     args: [...commandArguments],
     allowPositionals: true,
@@ -119,16 +129,21 @@ function runSearch({ commandArguments, folder }: CommandInput): string {
 
   const project = openProject(folder)
   const question = positionals.join(' ')
-  const matchQuery = toMatchQuery(question, project.settings.synonyms)
 
-  if (matchQuery.length === 0) {
+  if (findMeaningfulWords(question).length === 0) {
     throw new Error('Say what to search for: docplan search "how is the contact form sent".')
   }
 
   updateIndex(project, values.rebuild)
 
   const pathPrefix = toPathPrefix(values.path)
-  const hits = findSections(project, { matchQuery, limit: Number(values.limit), pathPrefix })
+  const { ranking, problem } = openMeaningRanking(project, [question], startCommand)
+  const limit = Number(values.limit)
+  const hits = searchSections(project, { question, limit, pathPrefix, ranking })
+
+  if (problem !== undefined) {
+    writeProgress(toWordsOnlyText(problem))
+  }
 
   const shortText = values.brief ? toBriefText(hits) : toBestText(hits)
   const hitsText = values.full ? toFullText(hits) : shortText
@@ -178,7 +193,9 @@ function runList({ commandArguments, folder }: CommandInput): string {
     .join('')
 }
 
-function runBenchmarkCommand({ commandArguments, folder }: CommandInput): string {
+function runBenchmarkCommand(input: CommandInput): string {
+  const { commandArguments, folder, startCommand } = input
+
   const { values } = parseArgs({
     args: [...commandArguments],
     options: { keep: { type: 'boolean', default: false } },
@@ -188,7 +205,7 @@ function runBenchmarkCommand({ commandArguments, folder }: CommandInput): string
 
   updateIndex(project)
 
-  return runBenchmark(project, values.keep)
+  return runBenchmark(project, values.keep, startCommand)
 }
 
 /** Whether a text is a real day, written as 2026-01-05. February 30 would turn into March 2. */
@@ -319,10 +336,13 @@ export function runCommand(
   allArguments: readonly string[],
   folder: string,
   readInput: () => string = () => '',
-  writeProgress: (text: string) => void = () => undefined,
+  {
+    writeProgress = () => undefined,
+    startCommand = () => undefined,
+  }: Partial<Pick<CommandSurroundings, 'writeProgress' | 'startCommand'>> = {},
 ): CommandResult {
   try {
-    const output = readOutput(allArguments, { folder, readInput, writeProgress })
+    const output = readOutput(allArguments, { folder, readInput, writeProgress, startCommand })
 
     return { exitCode: 0, output, errorOutput: '' }
   } catch (error) {

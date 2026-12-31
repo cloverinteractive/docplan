@@ -76,8 +76,10 @@ describe('docplan index', () => {
 
     const progress: string[] = []
 
-    const failure = runCommand(['index', '--workers', '1'], root, undefined, (text) => {
-      progress.push(text)
+    const failure = runCommand(['index', '--workers', '1'], root, undefined, {
+      writeProgress: (text) => {
+        progress.push(text)
+      },
     })
 
     assert.equal(failure.exitCode, 1)
