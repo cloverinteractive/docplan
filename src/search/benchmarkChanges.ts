@@ -82,44 +82,39 @@ function toKey({ question, path, heading }: QuestionResult): string {
   return JSON.stringify([question, path, heading])
 }
 
-/** The results by their question, without the questions that are there more than once. */
-function toUniqueQuestions(
+/** The only result with these words. Undefined when there is none, or when several have them. */
+function findOnlyResult(
   results: readonly QuestionResult[],
-): ReadonlyMap<string, QuestionResult> {
-  const counts = new Map<string, number>()
+  question: string,
+): QuestionResult | undefined {
+  const [result, ...others] = results.filter((item) => item.question === question)
 
-  for (const { question } of results) {
-    counts.set(question, (counts.get(question) ?? 0) + 1)
-  }
-
-  return new Map(
-    results
-      .filter(({ question }) => counts.get(question) === 1)
-      .map((result) => [result.question, result]),
-  )
+  return others.length === 0 ? result : undefined
 }
 
 /**
- * The questions that are in both runs. When a document moves or a heading changes, its questions expect another
- * place: then the words of the question are enough, if no other question has the same ones.
+ * The questions that are in both runs. One that expects another place now, such as when its document moved, is
+ * found by its words, if no other question has the same ones.
  */
 function compareResults(
   before: readonly QuestionResult[],
   now: readonly QuestionResult[],
 ): readonly Comparison[] {
   const resultsBefore = new Map(before.map((result) => [toKey(result), result]))
-  const uniqueBefore = toUniqueQuestions(before)
-  const uniqueNow = toUniqueQuestions(now)
 
   return now.flatMap((result) => {
-    const movedResult = uniqueNow.has(result.question)
-      ? uniqueBefore.get(result.question)
-      : undefined
+    const { question } = result
+    const isOnlyOne = findOnlyResult(now, question) !== undefined
 
-    const resultBefore = resultsBefore.get(toKey(result)) ?? movedResult
+    const resultBefore =
+      resultsBefore.get(toKey(result)) ?? (isOnlyOne ? findOnlyResult(before, question) : undefined)
 
     return resultBefore === undefined ? [] : [{ before: resultBefore, now: result }]
   })
+}
+
+function hasOtherPlace({ before, now }: Comparison): boolean {
+  return toKey(before) !== toKey(now)
 }
 
 /** A miss is below every place. */
@@ -189,7 +184,14 @@ export function toChangeLines(
 ): readonly string[] {
   const comparisons = compareResults(results, now)
   const newCount = now.length - comparisons.length
-  const newText = newCount > 0 ? [`New questions, not compared: ${newCount}`] : []
+  const otherPlaceCount = comparisons.filter((comparison) => hasOtherPlace(comparison)).length
+
+  const noteLines = [
+    ...(otherPlaceCount > 0
+      ? [`Questions that expect another place now, still compared: ${otherPlaceCount}`]
+      : []),
+    ...(newCount > 0 ? [`New questions, not compared: ${newCount}`] : []),
+  ]
 
   if (comparisons.length === 0) {
     return [`Since the run of ${date}: no question is the same.`]
@@ -203,7 +205,7 @@ export function toChangeLines(
   const tokensNow = sumTokens(resultsNow)
 
   if (lowerQuestions.length === 0 && higherQuestions.length === 0 && tokensNow === tokensBefore) {
-    return [`Since the run of ${date}: nothing moved.`, ...newText]
+    return [`Since the run of ${date}: nothing moved.`, ...noteLines]
   }
 
   const tokensPercent = ((tokensNow - tokensBefore) / tokensBefore) * 100
@@ -222,6 +224,6 @@ export function toChangeLines(
     ...toGroupLines('Down', lowerQuestions),
     ...toGroupLines('Up', higherQuestions),
     ...(isCostlier ? toCostLines(comparisons) : []),
-    ...newText,
+    ...noteLines,
   ]
 }
