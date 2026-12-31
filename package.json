@@ -1,6 +1,6 @@
 {
   "name": "@cloverinteractive/docplan",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Give coding agents the section they need, not the whole file. Searches your project's markdown, checks its headers and manages plans.",
   "keywords": [
     "agents-md",

@@ -8,7 +8,7 @@ In a small test with Claude Code, two questions that the docs answer took **66% 
 
 It also checks that every document says who wrote it and with which model, and takes plans from draft to archive.
 
-It runs on your machine: no account, no AI model to download, no npm dependencies, and nothing sent anywhere.
+It runs on your machine: no account, no npm dependencies, and nothing sent anywhere. It needs no AI model. An [optional add-on](#search-by-meaning) has a small one, for questions in other words than your docs, and it runs on your machine too.
 
 ## How it works
 
@@ -196,6 +196,7 @@ The last four are hooks, which each agent does in its own way. With another agen
 | ------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
 | [`init`](#install)                                | Shows what setting up docplan would change, or changes it  | `--write`, `--starter`                                |
 | [`search "<words>"`](#search)                     | Prints the best section, and where the next ones are       | `--limit`, `--path`, `--full`, `--brief`, `--rebuild` |
+| [`index`](#search-by-meaning)                     | Gets the documents ready to search by meaning              | `--workers`                                           |
 | [`list`](#search)                                 | Lists the documents with their status and summary          | `--path`                                              |
 | [`check`](#checks)                                | Checks the document headers and the rule files             |                                                       |
 | [`doctor`](#suggestions)                          | Suggests what would help agents find things                | `--all`                                               |
@@ -256,6 +257,44 @@ keywords: modal, popup
 
 Add them when you write the document, and when a search misses and other words find the answer. For a pair of words that several documents need, use `synonyms` in the [settings](#settings). Don't take either from a plan: plans often stay out of git, and the settings don't.
 
+### Search by meaning
+
+docplan looks for the words of a question. When someone asks "can I take back an offer?" and the document says "withdrawing a bid", it can miss. An optional add-on, [docplan-meaning](https://github.com/cloverinteractive/docplan-meaning), also compares meanings, with a small model that runs on your computer:
+
+```sh
+npm install --save-dev @cloverinteractive/docplan-meaning
+docplan index
+```
+
+That is all: `docplan search` uses it from then on. To stop, uninstall it.
+
+**Is it worth it?** With many documents and questions in everyday words, yes. With a few documents, you don't need it. These are the questions that found the right section first, in copies of two projects:
+
+| Questions                      | Words only | With the add-on | Tokens |
+| ------------------------------ | ---------- | --------------- | ------ |
+| Web app, 148 in everyday words | 32         | 43              | -23%   |
+| Web app, 58 of its own         | 39         | 42              | -10%   |
+| Web app, 54 of them reworded   | 35         | 40              | -13%   |
+| Website, 16 of its own         | 12         | 13              | -2%    |
+| Website, 12 in everyday words  | 3          | 6               | -21%   |
+
+None dropped out of the first five. We chose how much meaning counts with these same questions, so expect somewhat less. To know for your project, run `docplan benchmark` before you install it, and again after `docplan index`.
+
+**What it costs:**
+
+- **Size:** 27 MB to download and 44 MB on disk, for everyone who installs the project, CI included. docplan itself takes less than 1 MB.
+- **Time:** about a second more for each search.
+- **The first `docplan index`:** about two minutes for a project with 66 documents, with `--workers 6`. By default it uses three threads and about 0.7 GB of memory. If you stop it, it goes on from there the next time.
+
+**After that,** a search notices the sections that changed and updates them in the background. Until then, they are found by their words. After a change to many documents, it asks you to run `docplan index` again.
+
+- **A question with a code name,** such as `ContactDialog`, `MAX_PHOTOS` or a path, is only searched by words. That finds them better, and as fast as before.
+- **When the add-on can't be used,** the search goes on by words and says why.
+- **`benchmark` says which search it used,** since two computers differ when only one has run `docplan index`. `check` always uses words.
+- **It only knows English well.** We haven't tested other languages.
+
+How do I turn on the search by meaning, and is it worth it for my project?
+
 ## The index
 
 One SQLite file, `.docplan/index.db`, which hides itself from git. The markdown is the source of truth: delete the index whenever you like, and the next search builds it again. `docplan search "<words>" --rebuild` does the same without deleting it.
@@ -294,6 +333,8 @@ erDiagram
 - `documents` has one row per file, from its header. `docplan list` reads it.
 - `sections` has one row per heading, in a full-text table (FTS5). `docplan search` reads it, and `start_line` and `end_line` are the lines the agent opens.
 - `section_parts` has the parts of each long section. The ranking doesn't use it: it only chooses which lines of a section to give.
+
+With the [add-on](#search-by-meaning), `.docplan/meaning.db` has the numbers that stand for each section's meaning. It is a file of its own because they take longer to make: only a text that changes gets new ones.
 
 ## Usage in real work
 
@@ -490,7 +531,7 @@ node dist/bin.js --help
 
 It is written in TypeScript and published as plain JavaScript, so using it needs no TypeScript.
 
-[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why there are no embeddings, and the ideas that were tried and dropped. [Contributing](CONTRIBUTING.md) says how to try a new one.
+[Why docplan is this way](docs/decisions.md) has the reasons behind the search, such as why search by meaning is an add-on, and the ideas that were tried and dropped. [Contributing](CONTRIBUTING.md) says how to try a new one.
 
 ## License
 

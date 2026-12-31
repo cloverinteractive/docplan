@@ -13,6 +13,10 @@ npm run format:check
 They have to pass on Node 22.16, the oldest version that docplan supports. It has no dependencies at runtime, and a new
 one needs a very good reason.
 
+The model and its engine are in another project, [docplan-meaning](https://github.com/cloverinteractive/docplan-meaning), with
+its own releases. How both rankings are mixed is here, in `src/search/searchSections.ts`. When a change to one needs a
+change to the other, raise the protocol number in both, and release the add-on first.
+
 ## Trying an idea
 
 An idea about how agents find things is a guess until it is measured, also when a paper or another tool says that it
